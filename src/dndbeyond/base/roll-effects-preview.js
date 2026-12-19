@@ -93,9 +93,6 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
         request["to-hit"] = rawToHit === true ? "+0" : rawToHit;
     }
 
-    const customEffects = normalizeCustomRollEffects(settings["effects-custom"]);
-    const customById = new Map(customEffects.map(c => [c.id, c]));
-
     const bonusTerms = [];
     const optionalTerms = [];
     let advantageDelta = "none";
@@ -115,33 +112,17 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
         ]);
         const resolved = resolveD20RollEffects(request, settings, state, {
             excludedEffectIds,
-            rawSettings
+            partition
         });
 
         bonusTerms.push(...resolved.bonusTerms);
         advantageDelta = resolved.advantageDelta;
-        for (const id of partition.autoIncludeKeys) {
-            const entry = ROLL_EFFECT_REGISTRY[id];
-            if (entry) {
-                const shortName = _getShortEffectName(entry.key, entry.name);
-                const bonus = entry.getBonus ? entry.getBonus(settings) : (entry.bonus || "");
-                const tone = entry.getTone ? entry.getTone(settings) : (entry.tone || "buff");
-                _pushUniqueChip(autoChips, seenAuto, {
-                    text: _formatPreviewAutoText(shortName, bonus, entry.advantage || "none"),
-                    tone
-                });
-                continue;
-            }
-            const custom = customById.get(id);
-            if (custom) {
-                const tone = (custom.advantage === "disadvantage" || (custom.bonus && custom.bonus.startsWith("-")))
-                    ? "debuff"
-                    : "buff";
-                _pushUniqueChip(autoChips, seenAuto, {
-                    text: _formatPreviewAutoText(custom.name, custom.bonus, custom.advantage),
-                    tone
-                });
-            }
+        for (const item of partition.automatic) {
+            const name = item.kind === "builtin" ? _getShortEffectName(item.key, item.label) : item.label;
+            _pushUniqueChip(autoChips, seenAuto, {
+                text: _formatPreviewAutoText(name, item.bonus, item.advantage),
+                tone: item.tone
+            });
         }
 
         const exhaustion = Number(state?.exhaustion ?? 0) || 0;

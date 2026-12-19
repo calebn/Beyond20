@@ -121,7 +121,8 @@ function partitionD20RollEffects(request, effectiveSettings = {}, rawSettings = 
 
     const out = {
         remindMode,
-        autoIncludeKeys: [],
+        items: [],
+        automatic: [],
         beforePrompt: [],
         afterReminder: []
     };
@@ -136,9 +137,11 @@ function partitionD20RollEffects(request, effectiveSettings = {}, rawSettings = 
     };
     const version = Number(characterState?.version ?? request?.character?.version ?? 2014) || 2014;
 
-    const routeItem = (item, { isAuto }) => {
-        if (isAuto) {
-            out.autoIncludeKeys.push(item.key);
+    const routeItem = (item, forceAuto = false) => {
+        out.items.push(item);
+        if (forceAuto || item.timing === ROLL_TIMING.ALWAYS || remindMode === REMIND_MODES.AUTO ||
+            (item.timing === ROLL_TIMING.BEFORE && remindMode === REMIND_MODES.AFTER_ONLY)) {
+            out.automatic.push(item);
             return;
         }
         if ((item.timing === ROLL_TIMING.BEFORE || item.timing === ROLL_TIMING.EITHER) && remindMode === REMIND_MODES.PROMPT) {
@@ -162,19 +165,12 @@ function partitionD20RollEffects(request, effectiveSettings = {}, rawSettings = 
         const shortLabel = entry.shortLabel ? entry.shortLabel(settings) : label;
         const timingNote = getEffectTimingNote(entry, version);
 
-        const isAuto = (
-            locked ||
-            timing === ROLL_TIMING.ALWAYS ||
-            remindMode === REMIND_MODES.AUTO ||
-            (timing === ROLL_TIMING.BEFORE && remindMode === REMIND_MODES.AFTER_ONLY) ||
-            isHeldHotkey
-        );
-
         routeItem({
             kind: "builtin",
             id: entry.key,
             key: entry.key,
             label,
+            tone: entry.getTone ? entry.getTone(settings) : (entry.tone || "buff"),
             shortLabel,
             bonus,
             advantage: entry.advantage || "none",
@@ -185,16 +181,13 @@ function partitionD20RollEffects(request, effectiveSettings = {}, rawSettings = 
             oneShot: Boolean(entry.oneShot),
             lockKey: entry.lockKey || "",
             consumesOnUse: Boolean(entry.oneShot && !locked && raw[entry.key])
-        }, { isAuto });
+        }, locked || isHeldHotkey);
     }
 
     const customEffects = normalizeCustomRollEffects(settings["effects-custom"]);
     for (const custom of customEffects) {
         if (!custom.enabled) continue;
-        const d20Scopes = custom.scopes.filter(s => s !== "damage");
-        if (!matchesScopeRule({ scopes: d20Scopes, ability: custom.ability, skill: custom.skill }, ctx)) {
-            continue;
-        }
+        if (!matchesScopeRule(custom, ctx)) continue;
         if (!custom.bonus && custom.advantage === "none") continue;
 
         const timing = custom.timing || ROLL_TIMING.ALWAYS;
@@ -202,17 +195,12 @@ function partitionD20RollEffects(request, effectiveSettings = {}, rawSettings = 
         const detail = custom.bonus || (custom.advantage === "advantage" ? "(Adv)" : custom.advantage === "disadvantage" ? "(Dis)" : "");
         const shortLabel = detail ? `${custom.name} ${detail}` : custom.name;
 
-        const isAuto = (
-            timing === ROLL_TIMING.ALWAYS ||
-            remindMode === REMIND_MODES.AUTO ||
-            (timing === ROLL_TIMING.BEFORE && remindMode === REMIND_MODES.AFTER_ONLY)
-        );
-
         routeItem({
             kind: "custom",
             id: custom.id,
             key: custom.id,
             label: custom.name,
+            tone: custom.advantage === "disadvantage" || custom.bonus.startsWith("-") ? "debuff" : "buff",
             shortLabel,
             bonus: custom.bonus,
             advantage: custom.advantage,
@@ -223,7 +211,7 @@ function partitionD20RollEffects(request, effectiveSettings = {}, rawSettings = 
             oneShot: Boolean(custom.oneShot),
             lockKey: "",
             consumesOnUse: Boolean(custom.oneShot)
-        }, { isAuto });
+        });
     }
 
     out.beforePrompt.sort((a, b) => (a.defaultChecked === b.defaultChecked ? 0 : a.defaultChecked ? -1 : 1));
@@ -271,14 +259,7 @@ function buildPostRollAction(item, rollContext = {}) {
 
 function resolveD20RollEffects(request, characterSettings = {}, characterState = {}, options = {}) {
     const settings = characterSettings || {};
-    const excluded = options?.excludedEffectIds instanceof Set
-        ? options.excludedEffectIds
-        : new Set(
-            typeof options?.excludedEffectIds?.[Symbol.iterator] === "function"
-                ? Array.from(options.excludedEffectIds)
-                : []
-        );
-    const rawSettings = options?.rawSettings || null;
+    const excluded = new Set(options.excludedEffectIds);
     const scope = getRollScopeFromRequest(request);
     const result = {
         bonusTerms: [],
@@ -304,30 +285,21 @@ function resolveD20RollEffects(request, characterSettings = {}, characterState =
         }
     };
 
-    for (const entry of Object.values(ROLL_EFFECT_REGISTRY)) {
-        if (entry.isRulePreference) continue;
-        if (excluded.has(entry.key)) continue;
-        const active = entry.isActive ? entry.isActive(settings) : Boolean(settings[entry.key]);
-        if (!active) continue;
-        if (!matchesEffectEntry(entry, ctx, settings)) continue;
-
-        const bonus = entry.getBonus ? entry.getBonus(settings) : (entry.bonus || "");
-        if (bonus) {
-            result.bonusTerms.push(bonus);
-        }
-        if (entry.advantage === "advantage") {
-            result.advantageSources.push(entry.name);
-        } else if (entry.advantage === "disadvantage") {
-            result.disadvantageSources.push(entry.name);
-        }
-        const label = entry.getLabel ? entry.getLabel(settings) : entry.name;
-        addLabel(label);
-
-        const storedActive = !rawSettings || Boolean(rawSettings[entry.key]);
-        if (entry.oneShot && !settings[entry.lockKey] && storedActive && !result.consumedSettings.includes(entry.key)) {
-            result.consumedSettings.push(entry.key);
+    const partition = options.partition || partitionD20RollEffects(request, settings, options.rawSettings, characterState);
+    function applyItems(kind) {
+        for (const item of partition.items) {
+            if (item.kind !== kind || excluded.has(item.id)) continue;
+            if (item.bonus) result.bonusTerms.push(item.bonus);
+            if (item.advantage === "advantage") result.advantageSources.push(item.label);
+            if (item.advantage === "disadvantage") result.disadvantageSources.push(item.label);
+            addLabel(item.label);
+            if (item.consumesOnUse) {
+                const consumed = kind === "builtin" ? result.consumedSettings : result.consumedCustomIds;
+                if (!consumed.includes(item.id)) consumed.push(item.id);
+            }
         }
     }
+    applyItems("builtin");
 
     // 2024 exhaustion takes precedence over 2014 if both are enabled
     const exhaustion = Number(characterState?.exhaustion ?? request?.character?.exhaustion ?? 0) || 0;
@@ -363,34 +335,7 @@ function resolveD20RollEffects(request, characterSettings = {}, characterState =
         addLabel(condDef.name);
     }
 
-    const customEffects = normalizeCustomRollEffects(settings["effects-custom"]);
-    for (const custom of customEffects) {
-        if (!custom.enabled) continue;
-        if (excluded.has(custom.id)) continue;
-        const d20Scopes = custom.scopes.filter(s => s !== "damage");
-        if (!matchesScopeRule({ scopes: d20Scopes, ability: custom.ability, skill: custom.skill }, ctx)) {
-            continue;
-        }
-        let applied = false;
-        if (custom.bonus) {
-            result.bonusTerms.push(custom.bonus);
-            applied = true;
-        }
-        if (custom.advantage === "advantage") {
-            result.advantageSources.push(custom.name);
-            applied = true;
-        } else if (custom.advantage === "disadvantage") {
-            result.disadvantageSources.push(custom.name);
-            applied = true;
-        }
-        if (applied) {
-            addLabel(custom.name);
-            if (custom.oneShot && !result.consumedCustomIds.includes(custom.id)) {
-                result.consumedCustomIds.push(custom.id);
-            }
-        }
-    }
-
+    applyItems("custom");
     result.rollBonus = result.bonusTerms.join(" ");
     if (result.advantageSources.length > 0 && result.disadvantageSources.length > 0) {
         result.advantageDelta = "cancel";

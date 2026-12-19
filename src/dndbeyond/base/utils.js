@@ -763,7 +763,7 @@ async function sendRoll(character, rollType, fallback, args) {
 
             d20Effects = resolveD20RollEffects(req, effectiveSettings, characterState, {
                 excludedEffectIds,
-                rawSettings: rawStoredSettings
+                partition
             });
             if (d20Effects.rollBonus) {
                 req.character.settings["custom-roll-dice"] = ((req.character.settings["custom-roll-dice"] || "") + " " + d20Effects.rollBonus).trim();

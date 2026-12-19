@@ -901,7 +901,7 @@ test("partitionD20RollEffects routes effects across prompt, after-only, auto, lo
     // 2. "after-only" mode
     const pAfterOnly = partitionD20RollEffects(req, { ...baseSettings, "effects-remind-mode": "after-only" }, baseSettings);
     assert.equal(pAfterOnly.beforePrompt.length, 0);
-    assert.ok(pAfterOnly.autoIncludeKeys.includes("effects-help"));
+    assert.ok(pAfterOnly.automatic.some(item => item.key === "effects-help"));
     assert.deepEqual(toHost(pAfterOnly.afterReminder.map(i => i.id)), [
         "effects-bardic-inspiration",
         "effects-guidance",
@@ -913,9 +913,9 @@ test("partitionD20RollEffects routes effects across prompt, after-only, auto, lo
     const pAuto = partitionD20RollEffects(req, { ...baseSettings, "effects-remind-mode": "auto" }, baseSettings);
     assert.equal(pAuto.beforePrompt.length, 0);
     assert.equal(pAuto.afterReminder.length, 0);
-    assert.ok(pAuto.autoIncludeKeys.includes("effects-help"));
-    assert.ok(pAuto.autoIncludeKeys.includes("effects-guidance"));
-    assert.ok(pAuto.autoIncludeKeys.includes("effects-bardic-inspiration"));
+    assert.ok(pAuto.automatic.some(item => item.key === "effects-help"));
+    assert.ok(pAuto.automatic.some(item => item.key === "effects-guidance"));
+    assert.ok(pAuto.automatic.some(item => item.key === "effects-bardic-inspiration"));
 
     // 4. Locked effects and mandatory enemy debuffs (Mind Sliver, Vicious Mockery) always auto
     const lockedAndDebuffs = {
@@ -928,20 +928,20 @@ test("partitionD20RollEffects routes effects across prompt, after-only, auto, lo
     const savePartition = partitionD20RollEffects({ type: "saving-throw", ability: "CON" }, lockedAndDebuffs, lockedAndDebuffs);
     assert.equal(savePartition.beforePrompt.length, 0);
     assert.equal(savePartition.afterReminder.length, 0);
-    assert.ok(savePartition.autoIncludeKeys.includes("effects-bardic-inspiration"));
-    assert.ok(savePartition.autoIncludeKeys.includes("effects-mind-sliver"));
+    assert.ok(savePartition.automatic.some(item => item.key === "effects-bardic-inspiration"));
+    assert.ok(savePartition.automatic.some(item => item.key === "effects-mind-sliver"));
 
     const atkPartition = partitionD20RollEffects({ type: "attack", "to-hit": "+5" }, lockedAndDebuffs, lockedAndDebuffs);
     assert.equal(atkPartition.beforePrompt.length, 0);
     assert.equal(atkPartition.afterReminder.length, 0);
-    assert.ok(atkPartition.autoIncludeKeys.includes("effects-vicious-mockery"));
+    assert.ok(atkPartition.automatic.some(item => item.key === "effects-vicious-mockery"));
 
     // 5. Temporarily held option-effects-* hotkey auto-applies without prompting
     const rawNoHelp = { "effects-help": false, "effects-remind-mode": "prompt" };
     const effectiveWithHotkey = applyOptionKeyModifiers(rawNoHelp, { "option-effects-help": true });
     const pHotkey = partitionD20RollEffects(req, effectiveWithHotkey, rawNoHelp);
     assert.equal(pHotkey.beforePrompt.length, 0);
-    assert.ok(pHotkey.autoIncludeKeys.includes("effects-help"));
+    assert.ok(pHotkey.automatic.some(item => item.key === "effects-help"));
 
     // 6. buildPostRollAction builds standalone formulas, button labels, and single-item patches
     const bardAction = buildPostRollAction(pPrompt.afterReminder[0], { rollLabel: "Perception", rawSettings: baseSettings });
@@ -2040,3 +2040,31 @@ for (const [mode, locked, expected] of [
         assert.deepEqual(toHost(getTargetedSheetHints(settings).savesBox.map(b => b.text)), [expected]);
     });
 }
+
+test("registered effects agree across automatic previews and d20 requests", () => {
+    const requests = [
+        { type: "attack", "to-hit": "+5" },
+        { type: "initiative" },
+        { type: "death-save" },
+        { type: "skill", skill: "Stealth", ability: "DEX" },
+        ...["STR", "DEX", "CON", "INT", "WIS", "CHA"].flatMap(ability =>
+            [{ type: "ability", ability }, { type: "saving-throw", ability }])
+    ];
+    for (const [key, entry] of Object.entries(ROLL_EFFECT_REGISTRY)) {
+        assert.equal(entry.key, key);
+        assert.ok(character_settings[key], key);
+        if (entry.isRulePreference || (!entry.scopes && !entry.rules)) continue;
+        const settings = { [key]: entry.type === "combobox" ? "half" : true, "effects-remind-mode": "auto" };
+        let matched = false;
+        for (const request of requests) {
+            const preview = getRollEffectsPreview(request, settings);
+            const roll = resolveD20RollEffects(request, settings);
+            const context = key + " on " + JSON.stringify(request);
+            assert.deepEqual(preview.bonusTerms, roll.bonusTerms, context);
+            assert.equal(preview.advantageDelta, roll.advantageDelta, context);
+            assert.equal(preview.hasHints, roll.appliedLabels.length > 0, context);
+            matched ||= preview.hasHints;
+        }
+        assert.ok(matched, key + " needs a matching roll example");
+    }
+});
