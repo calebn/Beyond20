@@ -54,6 +54,17 @@ if (!window.__beyond20_mb2_initialized__) {
         messageBroker.postMessage(message);
     }
 
+    const rollToType = {
+        "to-hit": "to hit",
+        "damage": "damage",
+        "critical-damage": "damage",
+        "skill-check": "check",
+        "ability-check": "check",
+        "initiative": "check",
+        "saving-throw": "save",
+        "death-save": "save",
+    };
+
     function rollToDDBRoll(roll, forceResults = false, damageType = null) {
         let constant = 0;
         let lastOperation = "+";
@@ -104,17 +115,6 @@ if (!window.__beyond20_mb2_initialized__) {
 
         const rollToKind = {
             "critical-damage": "critical hit"
-        };
-
-        const rollToType = {
-            "to-hit": "to hit",
-            "damage": "damage",
-            "critical-damage": "damage",
-            "skill-check": "check",
-            "ability-check": "check",
-            "initiative": "check",
-            "saving-throw": "save",
-            "death-save": "save",
         };
 
         let rollType = rollToType[roll.type] || "roll";
@@ -192,7 +192,7 @@ if (!window.__beyond20_mb2_initialized__) {
 
     function combineD20Rolls(d20Rolls, isAdvantage, isSuper = false, options = {}) {
         const {
-            rollType = "to hit",   // "to hit" | "save" | "check"
+            rollType = rollToType[d20Rolls?.[0]?.type] || "roll",
             includeDebug = false
         } = options;
 
