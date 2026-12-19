@@ -998,6 +998,51 @@ test("sendRoll integrates pre-roll prompt, post-roll reminder toast, and Remind 
         };
     };
 
+    {
+        const settings = { "effects-help": true, "effects-remind-mode": "auto" };
+        const h = makeLocal(settings);
+        h.localEnv.context.character.getGlobalSetting = withRollEffects({ "use-digital-dice": true });
+        h.localEnv.context.DigitalDiceManager.isEnabled = () => true;
+        h.localEnv.context.dndbeyondDiceRoller.handleRollRequest = async () => { throw Error("digital roll failed"); };
+        await assert.rejects(h.localEnv.run(`sendRoll(character, "skill", "1d20+3", { skill: "Stealth", ability: "DEX" })`), /digital roll failed/);
+        assert.equal(settings["effects-help"], true, "Help should remain available after a rejected roll");
+    }
+
+    {
+        const settings = { "effects-help": true, "effects-remind-mode": "auto" };
+        const h = makeLocal(settings);
+        h.localEnv.context.character.getGlobalSetting = withRollEffects({ "use-digital-dice": true });
+        h.localEnv.context.DigitalDiceManager.isEnabled = () => true;
+        let finish, rolls = 0;
+        h.localEnv.context.dndbeyondDiceRoller.handleRollRequest = () => {
+            rolls++;
+            return new Promise(resolve => { finish = resolve; });
+        };
+        const roll = () => h.localEnv.run('sendRoll(character, "skill", "1d20+3", { skill: "Stealth", ability: "DEX" })');
+        const first = roll();
+        await roll();
+        assert.equal(rolls, 1);
+        assert.equal(settings["effects-help"], true);
+        finish();
+        await first;
+        assert.equal(settings["effects-help"], false);
+    }
+
+    {
+        const settings = { "effects-bardic-inspiration": true };
+        const h = makeLocal(settings);
+        h.localEnv.context.character.getGlobalSetting = withRollEffects({ "use-digital-dice": true });
+        h.localEnv.context.DigitalDiceManager.isEnabled = () => true;
+        const roller = h.localEnv.context.dndbeyondDiceRoller;
+        const roll = () => h.localEnv.run('sendRoll(character, "custom", "1d6", { _pendingConsumedEffects: { settings: ["effects-bardic-inspiration"] } })');
+        roller.handleRollRequest = async () => { throw Error("bonus failed"); };
+        await assert.rejects(roll(), /bonus failed/);
+        assert.equal(settings["effects-bardic-inspiration"], true);
+        roller.handleRollRequest = async () => {};
+        await roll();
+        assert.equal(settings["effects-bardic-inspiration"], false);
+    }
+
     for (const [base, effects, total] of [
         ["+1", { "effects-bless": true, "effects-cover": "half", "effects-dodge": true }, 19],
         ["+6", { "effects-bane": true }, 16]

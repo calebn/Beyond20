@@ -855,14 +855,17 @@ test("end-to-end cross-tab flow: DDB -> background -> Roll20 & FVTT -> click in 
             chrome: {
                 runtime: {
                     getURL: (p) => `chrome-extension://test/${p}`,
-                    sendMessage: (req) => bg.onMessage(req, { tab: ddbTab }, () => {})
+                    sendMessage: (req) => {
+                        if (req.action === "roll") ddbSentRolls.push(req);
+                        else bg.onMessage(req, { tab: ddbTab }, () => {});
+                    }
                 },
                 storage: { local: { get: () => {}, set: () => {} }, sync: { get: () => {} } }
             },
             DigitalDiceManager: { isEnabled: () => false },
             dndbeyondDiceRoller: { queryWhisper: async () => 0, queryAdvantage: async () => 0, handleRollRequest: () => {} },
             addEffect: () => {},
-            sendRollWithCharacter: (type, fallback, args) => ddbSentRolls.push({ type, fallback, args }),
+            sendRollWithCharacter: (type, fallback, args) => ddbEnv.get("sendRoll")(char, type, fallback, args),
             character: char
         }
     );
@@ -952,7 +955,7 @@ test("end-to-end cross-tab flow: DDB -> background -> Roll20 & FVTT -> click in 
     ddbEnv.get("showPostRollEffectsReminder")(
         char,
         char,
-        { rollLabel: "Perception", characterName: "Lyra", rerollFormula: "1d20+5", rawSettings: charSettings },
+        { rollLabel: "Perception", whisper: ddbEnv.get("WhisperType").YES, characterName: "Lyra", rerollFormula: "1d20+5", rawSettings: charSettings },
         [
             {
                 kind: "builtin",
@@ -1000,8 +1003,10 @@ test("end-to-end cross-tab flow: DDB -> background -> Roll20 & FVTT -> click in 
     r20BardicBtn.click();
 
     assert.equal(ddbSentRolls.length, 1);
-    assert.equal(ddbSentRolls[0].fallback, "1d8");
-    assert.equal(ddbSentRolls[0].args.name, "Bardic Inspiration (Perception)");
+    assert.equal(ddbSentRolls[0].roll, "1d8");
+    assert.equal(ddbSentRolls[0].whisper, ddbEnv.get("WhisperType").YES);
+    assert.ok(!("_pendingConsumedEffects" in ddbSentRolls[0]));
+    assert.equal(ddbSentRolls[0].name, "Bardic Inspiration (Perception)");
     assert.equal(charSettings["effects-bardic-inspiration"], false);
     assert.equal(charSettings["effects-flash-of-genius"], true);
     assert.equal(ddbDom.body.querySelectorAll(".b20-effects-toast-row").length, 1);

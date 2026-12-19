@@ -610,6 +610,8 @@ function maximizeDiceFormula(formula) {
         });
 }
 
+const pendingEffectUses = new WeakMap();
+
 async function sendRoll(character, rollType, fallback, args) {
     let whisper = parseInt(character.getGlobalSetting("whisper-type", WhisperType.NO));
     const whisper_monster = parseInt(character.getGlobalSetting("whisper-type-monsters", WhisperType.YES));
@@ -842,10 +844,32 @@ async function sendRoll(character, rollType, fallback, args) {
     const consumedSettings = [...new Set([...(d20Effects.consumedSettings || []), ...(pendingConsumed.settings || [])])]
         .filter(key => Boolean(rawStoredSettings[key]));
     const consumedCustomIds = [...new Set([...(d20Effects.consumedCustomIds || []), ...(pendingConsumed.customIds || [])])];
-    if (rollEffectsEnabled && (consumedSettings.length > 0 || consumedCustomIds.length > 0) && settingsOwner) {
+    const consumesEffects = rollEffectsEnabled && settingsOwner && (consumedSettings.length || consumedCustomIds.length);
+    const uses = [...consumedSettings, ...consumedCustomIds.map(id => "custom:" + id)];
+    const pending = pendingEffectUses.get(settingsOwner) || new Set();
+    if (consumesEffects && uses.some(key => pending.has(key))) return;
+
+    if (character.getGlobalSetting("use-digital-dice", false) && DigitalDiceManager.isEnabled()) {
+        req.sendMessage = true;
+        if (consumesEffects) {
+            pendingEffectUses.set(settingsOwner, pending);
+            for (const key of uses) pending.add(key);
+        }
+        try {
+            await dndbeyondDiceRoller.handleRollRequest(req);
+        } finally {
+            for (const key of uses) pending.delete(key);
+        }
+    } else {
+        console.log("Sending message: ", req);
+        chrome.runtime.sendMessage(req, (resp) => beyond20SendMessageFailure(character, resp));
+    }
+
+    if (consumesEffects) {
+        const current = settingsOwner._settings || rawStoredSettings;
         const consumedPatch = buildConsumedEffectsPatch(
-            rawStoredSettings,
-            consumedSettings,
+            current,
+            consumedSettings.filter(key => !current[ROLL_EFFECT_REGISTRY[key]?.lockKey]),
             consumedCustomIds
         );
         settingsOwner.mergeCharacterSettings(consumedPatch, () => {
@@ -853,14 +877,6 @@ async function sendRoll(character, rollType, fallback, args) {
                 updateRollEffectsBar(settingsOwner);
             }
         });
-    }
-
-    if (character.getGlobalSetting("use-digital-dice", false) && DigitalDiceManager.isEnabled()) {
-        req.sendMessage = true;
-        await dndbeyondDiceRoller.handleRollRequest(req);
-    } else {
-        console.log("Sending message: ", req);
-        chrome.runtime.sendMessage(req, (resp) => beyond20SendMessageFailure(character, resp));
     }
 
     if (character.getGlobalSetting("roll-effects-enabled", false) && afterReminderItems.length > 0 && typeof showPostRollEffectsReminder === "function") {

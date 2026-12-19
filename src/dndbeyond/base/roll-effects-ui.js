@@ -1785,6 +1785,9 @@ function applyActivePostRollEffect(reminderId, itemId) {
     const action = buildPostRollAction(item, { ...rollContext, rawSettings: latestSettings });
 
     const rollArgs = { name: action.rollName, modifier: item.bonus || action.formula };
+    if (Object.keys(action.consumedPatch).length) {
+        rollArgs._pendingConsumedEffects = item.kind === "custom" ? { customIds: [item.id] } : { settings: [item.key] };
+    }
     if (rollContext.whisper !== undefined)
         rollArgs._reminderWhisper = rollContext.whisper;
     if (character && typeof character.type === "function" && character.type() !== "Character" && typeof sendRoll === "function") {
@@ -1793,14 +1796,6 @@ function applyActivePostRollEffect(reminderId, itemId) {
         sendRollWithCharacter("custom", action.formula, rollArgs);
     } else if (typeof sendRoll === "function" && character) {
         sendRoll(character, "custom", action.formula, rollArgs);
-    }
-
-    if (item.consumesOnUse && owner && typeof owner.mergeCharacterSettings === "function") {
-        if (action.consumedPatch && Object.keys(action.consumedPatch).length > 0) {
-            owner.mergeCharacterSettings(action.consumedPatch, () => {
-                updateRollEffectsBar(owner);
-            });
-        }
     }
 
     if (typeof dismissRollEffectsToast === "function") {

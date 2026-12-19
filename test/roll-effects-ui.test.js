@@ -395,6 +395,7 @@ function createUiEnv() {
             },
             sendRollWithCharacter: (type, fallback, args) => {
                 sentRolls.push({ type, fallback, args });
+                return env.get("sendRoll")(char, type, fallback, args);
             },
             character: char
         }
