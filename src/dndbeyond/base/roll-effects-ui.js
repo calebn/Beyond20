@@ -1110,102 +1110,90 @@ function _renderEffectsPopoverBody(popover, char) {
     const state = _getEffectsCharState(char);
     const version = Number(char && char._version) || 2014;
     const pinnedSet = new Set(normalizePinnedEffects(settings["effects-pinned"]));
-    const selectedPartyClasses = normalizePartyClasses(settings["effects-party-classes"]);
-    const partyClassSet = new Set(selectedPartyClasses);
     const customList = normalizeCustomRollEffects(settings["effects-custom"]);
     const customById = new Map(customList.map(c => [c.id, c]));
     const promoted = getPromotedRollEffects(settings, state);
     const promotedById = new Map(promoted.map(p => [p.id, p]));
-    const ctx = { char, settings, state, version, customList, customById, pinnedSet, promotedById };
-
-    const trimmedQuery = ROLL_EFFECTS_UI_STATE.searchQuery.trim();
-
-    if (ROLL_EFFECTS_UI_STATE.activeOnly) {
-        const activeItems = searchRollEffects(ROLL_EFFECTS_UI_STATE.searchQuery, settings, state, { activeOnly: true });
-        const activeSection = _createTextEl("div", { class: "b20-effects-section b20-effects-active-section" },
-            _createTextEl("div", { class: "b20-effects-section-title" }, `Active Effects & Conditions (${activeItems.length})`)
-        );
-        if (activeItems.length === 0) {
-            const showAllBtn = _createTextEl("button", {
-                type: "button",
-                class: "b20-effects-show-all-btn"
-            }, "Show all");
-            showAllBtn.addEventListener("click", (ev) => {
-                ev.stopPropagation();
-                ROLL_EFFECTS_UI_STATE.activeOnly = false;
-                updateRollEffectsBar(char);
-            });
-            activeSection.append(_createTextEl("div", { class: "b20-effects-empty-state" },
-                _createTextEl("div", { class: "b20-effects-empty-text" }, "No active effects or conditions"),
-                showAllBtn
-            ));
-        } else {
-            for (let i = 0; i < activeItems.length; i++) {
-                const row = _renderDiscoveryItemRow(activeItems[i], {
-                    ...ctx,
-                    isTopMatch: trimmedQuery !== "" && i === 0,
-                    sectionTag: "active"
-                });
-                if (row) activeSection.append(row);
-            }
-        }
-        body.append(activeSection);
-        if (prevScrollTop) body.scrollTop = prevScrollTop;
-        return;
+    const ctx = { char, settings, state, version, customList, customById, pinnedSet, promoted, promotedById };
+    const query = ROLL_EFFECTS_UI_STATE.searchQuery.trim();
+    if (ROLL_EFFECTS_UI_STATE.activeOnly || query) {
+        _renderFilteredEffects(body, popover, ctx, query);
+    } else {
+        _renderReminderMode(body, ctx);
+        _renderPromotedEffects(body, ctx);
+        const promotedKeys = new Set(promoted.filter(item => item.kind === "builtin").map(item => item.key));
+        _renderCoreEffects(body, ctx, promotedKeys);
+        _renderConditionEffects(body, ctx);
+        _renderExtendedEffects(body, ctx, promotedKeys);
+        _renderCustomEffects(body, ctx);
     }
+    if (prevScrollTop) body.scrollTop = prevScrollTop;
+}
 
-    if (trimmedQuery !== "") {
-        const results = searchRollEffects(ROLL_EFFECTS_UI_STATE.searchQuery, settings, state);
-        const searchSection = _createTextEl("div", { class: "b20-effects-section b20-effects-search-section" },
-            _createTextEl("div", { class: "b20-effects-section-title" }, `Search Results (${results.length})`)
-        );
-        if (results.length === 0) {
-            const createBtn = _createTextEl("button", {
-                type: "button",
-                class: "b20-effects-create-from-search"
-            }, `+ Create custom effect "${trimmedQuery}"`);
-            createBtn.addEventListener("click", (ev) => {
-                ev.stopPropagation();
-                ROLL_EFFECTS_UI_STATE.pendingCustomName = trimmedQuery;
-                ROLL_EFFECTS_UI_STATE.searchQuery = "";
-                const searchInput = popover.querySelector(".b20-effects-search-input");
-                if (searchInput) searchInput.value = "";
-                ROLL_EFFECTS_UI_STATE.customFormOpen = true;
-                updateRollEffectsBar(char);
-                const updatedBody = popover.querySelector(".b20-effects-popover-body");
-                if (updatedBody) {
-                    updatedBody.scrollTop = updatedBody.scrollHeight;
-                }
-                const customForm = popover.querySelector(".b20-effects-custom-form");
-                const formInputs = customForm ? customForm.querySelectorAll(".b20-effects-input") : [];
-                const focusTarget = formInputs[1] || formInputs[0];
-                if (focusTarget && typeof focusTarget.focus === "function") {
-                    try {
-                        focusTarget.focus({ preventScroll: true });
-                    } catch (_err) {
-                        focusTarget.focus();
-                    }
-                }
-            });
-            searchSection.append(_createTextEl("div", { class: "b20-effects-empty-state" },
-                _createTextEl("div", { class: "b20-effects-empty-text" }, "No matching effects"),
-                createBtn
-            ));
-        } else {
-            for (let i = 0; i < results.length; i++) {
-                const row = _renderDiscoveryItemRow(results[i], {
-                    ...ctx,
-                    isTopMatch: i === 0,
-                    sectionTag: "search"
-                });
-                if (row) searchSection.append(row);
-            }
-        }
-        body.append(searchSection);
-        if (prevScrollTop) body.scrollTop = prevScrollTop;
-        return;
+function _renderFilteredEffects(body, popover, ctx, trimmedQuery) {
+    const { char, settings, state } = ctx;
+    const activeOnly = ROLL_EFFECTS_UI_STATE.activeOnly;
+    const results = searchRollEffects(trimmedQuery, settings, state, { activeOnly });
+    const sectionTag = activeOnly ? "active" : "search";
+    const title = activeOnly ? "Active Effects & Conditions" : "Search Results";
+    const section = _createTextEl("div", { class: "b20-effects-section b20-effects-" + sectionTag + "-section" },
+        _createTextEl("div", { class: "b20-effects-section-title" }, `${title} (${results.length})`)
+    );
+    for (const [index, item] of results.entries()) {
+        const row = _renderDiscoveryItemRow(item, { ...ctx, sectionTag, isTopMatch: trimmedQuery !== "" && index === 0 });
+        if (row) section.append(row);
     }
+    if (!results.length && activeOnly) {
+        const showAllBtn = _createTextEl("button", {
+            type: "button",
+            class: "b20-effects-show-all-btn"
+        }, "Show all");
+        showAllBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            ROLL_EFFECTS_UI_STATE.activeOnly = false;
+            updateRollEffectsBar(char);
+        });
+        section.append(_createTextEl("div", { class: "b20-effects-empty-state" },
+            _createTextEl("div", { class: "b20-effects-empty-text" }, "No active effects or conditions"),
+            showAllBtn
+        ));
+    } else if (!results.length) {
+        const createBtn = _createTextEl("button", {
+            type: "button",
+            class: "b20-effects-create-from-search"
+        }, `+ Create custom effect "${trimmedQuery}"`);
+        createBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            ROLL_EFFECTS_UI_STATE.pendingCustomName = trimmedQuery;
+            ROLL_EFFECTS_UI_STATE.searchQuery = "";
+            const searchInput = popover.querySelector(".b20-effects-search-input");
+            if (searchInput) searchInput.value = "";
+            ROLL_EFFECTS_UI_STATE.customFormOpen = true;
+            updateRollEffectsBar(char);
+            const updatedBody = popover.querySelector(".b20-effects-popover-body");
+            if (updatedBody) {
+                updatedBody.scrollTop = updatedBody.scrollHeight;
+            }
+            const customForm = popover.querySelector(".b20-effects-custom-form");
+            const formInputs = customForm ? customForm.querySelectorAll(".b20-effects-input") : [];
+            const focusTarget = formInputs[1] || formInputs[0];
+            if (focusTarget && typeof focusTarget.focus === "function") {
+                try {
+                    focusTarget.focus({ preventScroll: true });
+                } catch (_err) {
+                    focusTarget.focus();
+                }
+            }
+        });
+        section.append(_createTextEl("div", { class: "b20-effects-empty-state" },
+            _createTextEl("div", { class: "b20-effects-empty-text" }, "No matching effects"),
+            createBtn
+        ));
+    }
+    body.append(section);
+}
 
+function _renderReminderMode(body, { char, settings }) {
     const remindVal = [REMIND_MODES.PROMPT, REMIND_MODES.AFTER_ONLY, REMIND_MODES.AUTO].includes(settings["effects-remind-mode"])
         ? settings["effects-remind-mode"]
         : REMIND_MODES.PROMPT;
@@ -1228,7 +1216,12 @@ function _renderEffectsPopoverBody(popover, char) {
         remindSelect
     );
     body.append(remindBar);
+}
 
+function _renderPromotedEffects(body, ctx) {
+    const { char, settings, promoted } = ctx;
+    const selectedPartyClasses = normalizePartyClasses(settings["effects-party-classes"]);
+    const partyClassSet = new Set(selectedPartyClasses);
     const partyBtn = _createTextEl("button", {
         type: "button",
         class: `b20-effects-party-btn${ROLL_EFFECTS_UI_STATE.partyPickerOpen || selectedPartyClasses.length > 0 ? " is-active" : ""}`,
@@ -1278,9 +1271,9 @@ function _renderEffectsPopoverBody(popover, char) {
         promotedSection.append(_createTextEl("div", { class: "b20-effects-empty-hint" }, "Pick your party's classes or pin frequent effects"));
     }
     body.append(promotedSection);
+}
 
-    const promotedBuiltinKeys = new Set(promoted.filter(p => p.kind === "builtin").map(p => p.key));
-
+function _renderCoreEffects(body, { char, settings, version, pinnedSet }, promotedBuiltinKeys) {
     const coreEntries = Object.values(ROLL_EFFECT_REGISTRY).filter(e => e.tier === "core" && !promotedBuiltinKeys.has(e.key));
     if (coreEntries.length > 0) {
         const coreSection = _createTextEl("div", { class: "b20-effects-section" },
@@ -1291,7 +1284,9 @@ function _renderEffectsPopoverBody(popover, char) {
         }
         body.append(coreSection);
     }
+}
 
+function _renderConditionEffects(body, { char, settings, state, version, pinnedSet }) {
     const condSection = _createTextEl("div", { class: "b20-effects-section" },
         _createTextEl("div", { class: "b20-effects-section-title" }, "Conditions & Exhaustion")
     );
@@ -1332,7 +1327,9 @@ function _renderEffectsPopoverBody(popover, char) {
     }
     condSection.append(condGrid);
     body.append(condSection);
+}
 
+function _renderExtendedEffects(body, { char, settings, version, pinnedSet }, promotedBuiltinKeys) {
     const extendedEntries = Object.values(ROLL_EFFECT_REGISTRY).filter(e => e.tier === "extended" && !promotedBuiltinKeys.has(e.key));
     if (extendedEntries.length > 0) {
         const moreDetails = _createTextEl("details", { class: "b20-effects-details" },
@@ -1350,7 +1347,9 @@ function _renderEffectsPopoverBody(popover, char) {
         }
         body.append(moreDetails);
     }
+}
 
+function _renderCustomEffects(body, { char, settings, version, pinnedSet, customList }) {
     const customSection = _createTextEl("div", { class: "b20-effects-section" },
         _createTextEl("div", { class: "b20-effects-section-title" }, "Custom Modifiers")
     );
@@ -1371,142 +1370,139 @@ function _renderEffectsPopoverBody(popover, char) {
         updateRollEffectsBar(char);
     });
     customSection.append(toggleFormBtn);
-
-    if (ROLL_EFFECTS_UI_STATE.customFormOpen) {
-        const form = _createTextEl("div", { class: "b20-effects-custom-form" });
-        const nameInput = _createTextEl("input", {
-            type: "text",
-            class: "b20-effects-input",
-            placeholder: "Name (e.g. Inspiring Leader)"
-        });
-        if (ROLL_EFFECTS_UI_STATE.pendingCustomName) {
-            nameInput.value = ROLL_EFFECTS_UI_STATE.pendingCustomName;
-        }
-        nameInput.addEventListener("input", () => {
-            ROLL_EFFECTS_UI_STATE.pendingCustomName = nameInput.value;
-        });
-        const bonusInput = _createTextEl("input", {
-            type: "text",
-            class: "b20-effects-input",
-            placeholder: "Bonus (e.g. +1d4 or +2)"
-        });
-        const advSelect = _createTextEl("select", { class: "b20-effects-select" },
-            _createTextEl("option", { value: "none", selected: true }, "Adv/Dis: None"),
-            _createTextEl("option", { value: "advantage" }, "Advantage"),
-            _createTextEl("option", { value: "disadvantage" }, "Disadvantage")
-        );
-        const timingSelect = _createTextEl("select", {
-            class: "b20-effects-select b20-effects-custom-timing",
-            "aria-label": "Timing"
-        },
-            _createTextEl("option", { value: ROLL_TIMING.ALWAYS, selected: true }, "Always (auto)"),
-            _createTextEl("option", { value: ROLL_TIMING.BEFORE }, "Before roll"),
-            _createTextEl("option", { value: ROLL_TIMING.EITHER }, "Before or after"),
-            _createTextEl("option", { value: ROLL_TIMING.AFTER }, "After roll")
-        );
-        const scopeRow = _createTextEl("div", { class: "b20-effects-scope-pills" });
-        const errorEl = _createTextEl("div", {
-            class: "b20-effects-form-error",
-            role: "alert",
-            style: "display: none;"
-        });
-        const clearValidation = () => {
-            bonusInput.removeAttribute("aria-invalid");
-            advSelect.removeAttribute("aria-invalid");
-            scopeRow.removeAttribute("aria-invalid");
-            errorEl.textContent = "";
-            errorEl.style.display = "none";
-        };
-        const showValidationError = (message, invalidEl) => {
-            clearValidation();
-            if (invalidEl) {
-                invalidEl.setAttribute("aria-invalid", "true");
-            }
-            errorEl.textContent = message;
-            errorEl.style.display = "block";
-        };
-        bonusInput.addEventListener("input", clearValidation);
-        advSelect.addEventListener("change", clearValidation);
-
-        const scopeDefs = [
-            { scope: "attack", label: "Atk" },
-            { scope: "save", label: "Save" },
-            { scope: "check", label: "Check" },
-            { scope: "initiative", label: "Init" },
-            { scope: "damage", label: "Dmg" }
-        ];
-        const selectedScopes = new Set(["attack"]);
-        for (const sd of scopeDefs) {
-            const pill = _createTextEl("button", {
-                type: "button",
-                class: `b20-effects-pill${selectedScopes.has(sd.scope) ? " is-active" : ""}`,
-                "data-scope": sd.scope
-            }, sd.label);
-            pill.addEventListener("click", (ev) => {
-                ev.stopPropagation();
-                if (selectedScopes.has(sd.scope)) {
-                    selectedScopes.delete(sd.scope);
-                    pill.classList.remove("is-active");
-                } else {
-                    selectedScopes.add(sd.scope);
-                    pill.classList.add("is-active");
-                }
-                clearValidation();
-            });
-            scopeRow.append(pill);
-        }
-        const oneShotLabel = _createTextEl("label", { class: "b20-effects-toggle-label" });
-        const oneShotCb = _createTextEl("input", { type: "checkbox", class: "b20-effects-checkbox" });
-        oneShotLabel.append(oneShotCb, _createTextEl("span", {}, "One-shot (consume after roll)"));
-
-        const submitBtn = _createTextEl("button", {
-            type: "button",
-            class: "b20-effects-submit-btn"
-        }, "Add");
-        submitBtn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            const rawBonus = bonusInput.value.trim();
-            const created = normalizeCustomRollEffect({
-                id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                name: nameInput.value,
-                enabled: true,
-                bonus: rawBonus,
-                advantage: advSelect.value,
-                scopes: Array.from(selectedScopes),
-                oneShot: oneShotCb.checked,
-                timing: timingSelect.value
-            });
-            if (!created) return;
-            if (rawBonus !== "" && !created.bonus) {
-                showValidationError("Invalid bonus formula (use e.g. +1d4 or +2).", bonusInput);
-                return;
-            }
-            if (created.scopes.length === 0) {
-                showValidationError("Select at least one roll scope.", scopeRow);
-                return;
-            }
-            if (created.scopes.every(s => s === "damage") && !created.bonus) {
-                showValidationError("Damage-only effects require a bonus formula.", bonusInput);
-                return;
-            }
-            if (!created.bonus && created.advantage === "none") {
-                showValidationError("Enter a bonus formula or choose Advantage/Disadvantage.", bonusInput);
-                return;
-            }
-            clearValidation();
-            ROLL_EFFECTS_UI_STATE.customFormOpen = false;
-            ROLL_EFFECTS_UI_STATE.pendingCustomName = "";
-            _applyEffectsPatch(char, { "effects-custom": [...customList, created] });
-        });
-
-        form.append(nameInput, bonusInput, advSelect, timingSelect, scopeRow, oneShotLabel, errorEl, submitBtn);
-        customSection.append(form);
-    }
-
+    if (ROLL_EFFECTS_UI_STATE.customFormOpen) customSection.append(_buildCustomEffectForm(char, customList));
     body.append(customSection);
-    if (prevScrollTop) {
-        body.scrollTop = prevScrollTop;
+}
+
+function _buildCustomEffectForm(char, customList) {
+    const form = _createTextEl("div", { class: "b20-effects-custom-form" });
+    const nameInput = _createTextEl("input", {
+        type: "text",
+        class: "b20-effects-input",
+        placeholder: "Name (e.g. Inspiring Leader)"
+    });
+    if (ROLL_EFFECTS_UI_STATE.pendingCustomName) {
+        nameInput.value = ROLL_EFFECTS_UI_STATE.pendingCustomName;
     }
+    nameInput.addEventListener("input", () => {
+        ROLL_EFFECTS_UI_STATE.pendingCustomName = nameInput.value;
+    });
+    const bonusInput = _createTextEl("input", {
+        type: "text",
+        class: "b20-effects-input",
+        placeholder: "Bonus (e.g. +1d4 or +2)"
+    });
+    const advSelect = _createTextEl("select", { class: "b20-effects-select" },
+        _createTextEl("option", { value: "none", selected: true }, "Adv/Dis: None"),
+        _createTextEl("option", { value: "advantage" }, "Advantage"),
+        _createTextEl("option", { value: "disadvantage" }, "Disadvantage")
+    );
+    const timingSelect = _createTextEl("select", {
+        class: "b20-effects-select b20-effects-custom-timing",
+        "aria-label": "Timing"
+    },
+        _createTextEl("option", { value: ROLL_TIMING.ALWAYS, selected: true }, "Always (auto)"),
+        _createTextEl("option", { value: ROLL_TIMING.BEFORE }, "Before roll"),
+        _createTextEl("option", { value: ROLL_TIMING.EITHER }, "Before or after"),
+        _createTextEl("option", { value: ROLL_TIMING.AFTER }, "After roll")
+    );
+    const scopeRow = _createTextEl("div", { class: "b20-effects-scope-pills" });
+    const errorEl = _createTextEl("div", {
+        class: "b20-effects-form-error",
+        role: "alert",
+        style: "display: none;"
+    });
+    const clearValidation = () => {
+        bonusInput.removeAttribute("aria-invalid");
+        advSelect.removeAttribute("aria-invalid");
+        scopeRow.removeAttribute("aria-invalid");
+        errorEl.textContent = "";
+        errorEl.style.display = "none";
+    };
+    const showValidationError = (message, invalidEl) => {
+        clearValidation();
+        if (invalidEl) {
+            invalidEl.setAttribute("aria-invalid", "true");
+        }
+        errorEl.textContent = message;
+        errorEl.style.display = "block";
+    };
+    bonusInput.addEventListener("input", clearValidation);
+    advSelect.addEventListener("change", clearValidation);
+
+    const scopeDefs = [
+        { scope: "attack", label: "Atk" },
+        { scope: "save", label: "Save" },
+        { scope: "check", label: "Check" },
+        { scope: "initiative", label: "Init" },
+        { scope: "damage", label: "Dmg" }
+    ];
+    const selectedScopes = new Set(["attack"]);
+    for (const sd of scopeDefs) {
+        const pill = _createTextEl("button", {
+            type: "button",
+            class: `b20-effects-pill${selectedScopes.has(sd.scope) ? " is-active" : ""}`,
+            "data-scope": sd.scope
+        }, sd.label);
+        pill.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (selectedScopes.has(sd.scope)) {
+                selectedScopes.delete(sd.scope);
+                pill.classList.remove("is-active");
+            } else {
+                selectedScopes.add(sd.scope);
+                pill.classList.add("is-active");
+            }
+            clearValidation();
+        });
+        scopeRow.append(pill);
+    }
+    const oneShotLabel = _createTextEl("label", { class: "b20-effects-toggle-label" });
+    const oneShotCb = _createTextEl("input", { type: "checkbox", class: "b20-effects-checkbox" });
+    oneShotLabel.append(oneShotCb, _createTextEl("span", {}, "One-shot (consume after roll)"));
+
+    const submitBtn = _createTextEl("button", {
+        type: "button",
+        class: "b20-effects-submit-btn"
+    }, "Add");
+    submitBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const rawBonus = bonusInput.value.trim();
+        const created = normalizeCustomRollEffect({
+            id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: nameInput.value,
+            enabled: true,
+            bonus: rawBonus,
+            advantage: advSelect.value,
+            scopes: Array.from(selectedScopes),
+            oneShot: oneShotCb.checked,
+            timing: timingSelect.value
+        });
+        if (!created) return;
+        if (rawBonus !== "" && !created.bonus) {
+            showValidationError("Invalid bonus formula (use e.g. +1d4 or +2).", bonusInput);
+            return;
+        }
+        if (created.scopes.length === 0) {
+            showValidationError("Select at least one roll scope.", scopeRow);
+            return;
+        }
+        if (created.scopes.every(s => s === "damage") && !created.bonus) {
+            showValidationError("Damage-only effects require a bonus formula.", bonusInput);
+            return;
+        }
+        if (!created.bonus && created.advantage === "none") {
+            showValidationError("Enter a bonus formula or choose Advantage/Disadvantage.", bonusInput);
+            return;
+        }
+        clearValidation();
+        ROLL_EFFECTS_UI_STATE.customFormOpen = false;
+        ROLL_EFFECTS_UI_STATE.pendingCustomName = "";
+        _applyEffectsPatch(char, { "effects-custom": [...customList, created] });
+    });
+
+    form.append(nameInput, bonusInput, advSelect, timingSelect, scopeRow, oneShotLabel, errorEl, submitBtn);
+    return form;
 }
 
 function _toggleEffectsPopover(char, anchorEl = null) {
