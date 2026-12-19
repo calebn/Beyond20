@@ -1,4 +1,5 @@
 "use strict";
+const { FakeElement, FakeTextNode } = require("./helpers/dom.js");
 const effectScripts = require("./helpers/effect-scripts.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -9,184 +10,16 @@ function toHost(val) {
 }
 
 function createVttFakeDom({ innerWidth = 1280, innerHeight = 800, sidebar = null, withRoll20Chat = false } = {}) {
-    class FakeClassList {
-        constructor(el) {
-            this.el = el;
-            this.set = new Set();
-        }
-        _syncFromAttr(val) {
-            this.set = new Set(String(val || "").split(/\s+/).filter(Boolean));
-        }
-        _syncToAttr() {
-            this.el._attrs.class = Array.from(this.set).join(" ");
-        }
-        add(...names) {
-            names.forEach(n => this.set.add(n));
-            this._syncToAttr();
-        }
-        remove(...names) {
-            names.forEach(n => this.set.delete(n));
-            this._syncToAttr();
-        }
-        contains(name) {
-            return this.set.has(name);
-        }
-    }
-
-    class FakeTextNode {
-        constructor(text) {
-            this.nodeType = 3;
-            this.textContent = String(text);
-        }
-    }
-
-    class FakeElement {
-        constructor(tagName) {
-            this.nodeType = 1;
-            this.tagName = tagName.toUpperCase();
-            this._attrs = {};
-            this.classList = new FakeClassList(this);
-            this.childNodes = [];
-            this.parentNode = null;
-            this.style = {};
-            this.listeners = {};
-            this.checked = false;
-            this.disabled = false;
-            this.selected = false;
-            this.open = false;
-            this.scrollTop = 0;
-            this.value = "";
-            this._rect = { left: 100, top: 20, right: 180, bottom: 48, width: 80, height: 28 };
-        }
-        set innerHTML(_val) {
-            throw new Error("innerHTML assignment is forbidden");
-        }
-        get innerHTML() {
-            return "";
-        }
-        set textContent(val) {
-            this.childNodes = val === "" ? [] : [new FakeTextNode(val)];
-        }
-        get textContent() {
-            return this.childNodes.map(c => c.textContent).join("");
-        }
-        setAttribute(k, v) {
-            this._attrs[k] = String(v);
-            if (k === "class") this.classList._syncFromAttr(v);
-            if (k === "value") this.value = String(v);
-        }
-        getAttribute(k) {
-            return this._attrs[k];
-        }
-        removeAttribute(k) {
-            delete this._attrs[k];
-            if (k === "class") this.classList._syncFromAttr("");
-        }
-        append(...nodes) {
-            for (const n of nodes) {
-                const node = typeof n === "string" ? new FakeTextNode(n) : n;
-                if (!node) continue;
-                node.parentNode = this;
-                this.childNodes.push(node);
-            }
-        }
-        appendChild(node) {
-            this.append(node);
-            return node;
-        }
-        after(node) {
-            if (!this.parentNode) return;
-            const idx = this.parentNode.childNodes.indexOf(this);
-            if (idx === -1) return;
-            node.parentNode = this.parentNode;
-            this.parentNode.childNodes.splice(idx + 1, 0, node);
-        }
-        remove() {
-            if (!this.parentNode) return;
-            const idx = this.parentNode.childNodes.indexOf(this);
-            if (idx !== -1) this.parentNode.childNodes.splice(idx, 1);
-            this.parentNode = null;
-        }
-        contains(target) {
-            if (this === target) return true;
-            return this.childNodes.some(c => c.nodeType === 1 && c.contains(target));
-        }
-        addEventListener(type, cb) {
-            this.listeners[type] = this.listeners[type] || [];
-            this.listeners[type].push(cb);
-        }
-        dispatchEvent(ev) {
-            ev.target = ev.target || this;
-            ev.stopPropagation = ev.stopPropagation || (() => {});
-            ev.preventDefault = ev.preventDefault || (() => {});
-            for (const cb of this.listeners[ev.type] || []) {
-                cb(ev);
-            }
-        }
-        click() {
-            if (this.tagName === "INPUT" && this._attrs.type === "checkbox") {
-                this.checked = !this.checked;
-                this.dispatchEvent({ type: "change" });
-                return;
-            }
-            this.dispatchEvent({ type: "click" });
-        }
-        getBoundingClientRect() {
-            return this._rect;
-        }
-        matches(selector) {
-            const parts = selector.split(",").map(s => s.trim()).filter(Boolean);
-            return parts.some(sel => {
-                if (sel.startsWith("#")) {
-                    const idPart = sel.slice(1).split(/\s+/)[0];
-                    return this.getAttribute("id") === idPart;
-                }
-                const notMatch = sel.match(/^\.([^:\s]+):not\(\.([^)\s]+)\)$/);
-                if (notMatch) {
-                    return this.classList.contains(notMatch[1]) && !this.classList.contains(notMatch[2]);
-                }
-                if (sel.startsWith(".")) {
-                    const cls = sel.slice(1);
-                    return this.classList.contains(cls);
-                }
-                const attrMatch = sel.match(/^\[([^=\]]+)="([^"]*)"\]$/);
-                if (attrMatch) {
-                    return this.getAttribute(attrMatch[1]) === attrMatch[2];
-                }
-                return this.tagName === sel.toUpperCase();
-            });
-        }
-        querySelectorAll(selector) {
-            if (selector === "#textchat-input button" && textChatButton) {
-                return [textChatButton];
-            }
-            const results = [];
-            const walk = (node) => {
-                for (const child of node.childNodes) {
-                    if (child.nodeType !== 1) continue;
-                    if (child.matches(selector)) results.push(child);
-                    walk(child);
-                }
-            };
-            walk(this);
-            return results;
-        }
-        querySelector(selector) {
-            return this.querySelectorAll(selector)[0] || null;
-        }
-    }
-
     const docListeners = {};
     const head = new FakeElement("head");
     const titleEl = new FakeElement("title");
     head.append(titleEl);
     const body = new FakeElement("body");
-    let textChatButton = null;
 
     if (withRoll20Chat) {
         const textChatInput = new FakeElement("div");
         textChatInput.setAttribute("id", "textchat-input");
-        textChatButton = new FakeElement("button");
+        const textChatButton = new FakeElement("button");
         textChatInput.append(textChatButton);
         body.append(textChatInput);
     }
