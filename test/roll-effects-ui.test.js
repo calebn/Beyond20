@@ -1945,6 +1945,7 @@ test("character.js markPane strips stale SPECIAL_PANES classes and activateQuick
             "src/dndbeyond/base/base.js",
             "src/dndbeyond/base/character.js",
             "src/dndbeyond/base/utils.js",
+            "src/common/roll-effects-toast.js",
             "src/dndbeyond/base/roll-effects-ui.js",
             "src/dndbeyond/content-scripts/character.js"
         ],

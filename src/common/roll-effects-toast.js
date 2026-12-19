@@ -6,40 +6,6 @@ function _latestToast() {
     return Array.from(rollEffectToasts.values()).pop();
 }
 
-function _toastRemoveEl(el) {
-    if (!el) return;
-    if (typeof el.remove === "function") {
-        el.remove();
-        return;
-    }
-    if (el.parentNode && Array.isArray(el.parentNode.childNodes)) {
-        const idx = el.parentNode.childNodes.indexOf(el);
-        if (idx !== -1) el.parentNode.childNodes.splice(idx, 1);
-        el.parentNode = null;
-    }
-}
-
-function _toastCreateEl(tag, attrs = {}, ...children) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-        if (v === undefined || v === null || v === false) continue;
-        if (k === "checked" || k === "disabled" || k === "selected") {
-            el[k] = Boolean(v);
-        } else {
-            el.setAttribute(k, String(v));
-        }
-    }
-    for (const child of children) {
-        if (child === null || child === undefined || child === false) continue;
-        if (typeof child === "string") {
-            el.append(document.createTextNode(child));
-        } else {
-            el.append(child);
-        }
-    }
-    return el;
-}
-
 function _toastGetTimingBadgeLabel(item) {
     if (item && item.timingBadge) {
         return String(item.timingBadge);
@@ -127,9 +93,9 @@ function _closeToast(state, reason) {
     rollEffectToasts.delete(state.reminderId);
     clearTimeout(state.timer);
     const parent = state.toast.parentNode;
-    _toastRemoveEl(state.toast);
+    state.toast.remove();
     if (state.positionMode === "vtt" && parent && !parent.childNodes.length) {
-        _toastRemoveEl(parent);
+        parent.remove();
     }
     if (!rollEffectToasts.size) document.removeEventListener("keydown", _toastEscape);
     if (reason) state.onDismiss?.({ reminderId: state.reminderId, reason });
@@ -142,7 +108,7 @@ function dismissRollEffectsToast({ reminderId, itemId } = {}) {
         const row = state.rowsById.get(itemId);
         if (!row) return false;
         state.rowsById.delete(itemId);
-        _toastRemoveEl(row);
+        row.remove();
         if (state.rowsById.size) return true;
     }
     _closeToast(state);
@@ -185,13 +151,13 @@ function showRollEffectsToast({
     const titleText = rollLabel ? `After Roll: ${rollLabel}` : "Optional Roll Modifiers";
     const owner = positionMode === "vtt" ? String(characterId ?? "") : null;
 
-    const toast = _toastCreateEl("div", {
+    const toast = E.div({
         class: "b20-effects-toast",
         role: "status",
         "aria-live": "polite",
         "data-reminder-id": activeReminderId
     });
-    const closeBtn = _toastCreateEl("button", {
+    const closeBtn = E.button({
         type: "button",
         class: "b20-effects-toast-close",
         title: "Dismiss",
@@ -201,30 +167,30 @@ function showRollEffectsToast({
         if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
         _closeToast(state, "close");
     });
-    const title = _toastCreateEl("span", { class: "b20-effects-toast-title" }, titleText);
+    const title = E.span({ class: "b20-effects-toast-title" }, titleText);
     if (characterName) {
-        title.append(_toastCreateEl("span", { class: "b20-effects-toast-character" }, characterName));
+        title.append(E.span({ class: "b20-effects-toast-character" }, characterName));
     }
-    const header = _toastCreateEl("div", { class: "b20-effects-toast-header" }, title, closeBtn);
-    const listEl = _toastCreateEl("div", { class: "b20-effects-toast-list" });
+    const header = E.div({ class: "b20-effects-toast-header" }, title, closeBtn);
+    const listEl = E.div({ class: "b20-effects-toast-list" });
     const rowsById = new Map();
 
     for (const item of items) {
         if (!item || !item.id) continue;
         const timing = item.timing || "after";
         const badgeText = _toastGetTimingBadgeLabel(item);
-        const row = _toastCreateEl("div", {
+        const row = E.div({
             class: "b20-effects-toast-row",
             "data-effect-id": item.id
         });
-        const info = _toastCreateEl("div", { class: "b20-effects-toast-info" },
-            _toastCreateEl("span", { class: "b20-effects-toast-name" }, item.label || ""),
-            _toastCreateEl("span", {
+        const info = E.div({ class: "b20-effects-toast-info" },
+            E.span({ class: "b20-effects-toast-name" }, item.label || ""),
+            E.span({
                 class: `b20-effects-timing-pill b20-effects-timing-pill--${timing}`,
                 title: item.timingNote || ""
             }, badgeText)
         );
-        const actionBtn = _toastCreateEl("button", {
+        const actionBtn = E.button({
             type: "button",
             class: "b20-effects-toast-action",
             title: item.timingNote || item.label || ""
@@ -259,7 +225,7 @@ function showRollEffectsToast({
     if (positionMode === "vtt") {
         let stack = document.querySelector(".b20-effects-toast-stack");
         if (!stack) {
-            stack = _toastCreateEl("div", { class: "b20-effects-toast-stack" });
+            stack = E.div({ class: "b20-effects-toast-stack" });
             document.body.append(stack);
         }
         _toastPositionElement(stack, positionMode);

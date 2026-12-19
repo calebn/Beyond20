@@ -118,7 +118,7 @@ function createDdbDomHeader(dom) {
 
 test("VTT reminders keep matching effects separate across characters", () => {
     const { window, document, body } = createVttFakeDom();
-    const env = loadScripts(["src/common/roll-effects-toast.js"], { window, document, setTimeout, clearTimeout });
+    const env = loadScripts(["src/common/utils.js", "src/common/roll-effects-toast.js"], { window, document, setTimeout, clearTimeout });
     const show = env.get("showRollEffectsToast");
     const dismiss = env.get("dismissRollEffectsToast");
     const applied = [];
@@ -160,7 +160,7 @@ test("roll-effects-toast: XSS safety, non-stacking, per-item removal, wrong remi
         innerHeight: 800,
         sidebar: { id: "rightsidebar", rect: { left: 980, right: 1280, top: 0, bottom: 800, width: 300, height: 800 } }
     });
-    const env = loadScripts(["src/common/roll-effects-toast.js"], {
+    const env = loadScripts(["src/common/utils.js", "src/common/roll-effects-toast.js"], {
         window: roll20Dom.window,
         document: roll20Dom.document,
         setTimeout,
@@ -268,7 +268,7 @@ test("roll-effects-toast: XSS safety, non-stacking, per-item removal, wrong remi
         innerHeight: 800,
         sidebar: { id: "sidebar", rect: { left: 970, right: 1270, top: 5, bottom: 795, width: 300, height: 790 } }
     });
-    const fvttEnv = loadScripts(["src/common/roll-effects-toast.js"], {
+    const fvttEnv = loadScripts(["src/common/utils.js", "src/common/roll-effects-toast.js"], {
         window: fvttDom.window,
         document: fvttDom.document,
         setTimeout,
@@ -284,7 +284,7 @@ test("roll-effects-toast: XSS safety, non-stacking, per-item removal, wrong remi
         innerWidth: 1280,
         sidebar: { id: "rightsidebar", rect: { left: 980, right: 1280, width: 300, height: 800 }, display: "none" }
     });
-    const hiddenEnv = loadScripts(["src/common/roll-effects-toast.js"], {
+    const hiddenEnv = loadScripts(["src/common/utils.js", "src/common/roll-effects-toast.js"], {
         window: hiddenSidebarDom.window,
         document: hiddenSidebarDom.document,
         setTimeout,
@@ -298,7 +298,7 @@ test("roll-effects-toast: XSS safety, non-stacking, per-item removal, wrong remi
         innerWidth: 600,
         sidebar: { id: "rightsidebar", rect: { left: 300, right: 600, width: 300, height: 600 } }
     });
-    const narrowEnv = loadScripts(["src/common/roll-effects-toast.js"], {
+    const narrowEnv = loadScripts(["src/common/utils.js", "src/common/roll-effects-toast.js"], {
         window: narrowDom.window,
         document: narrowDom.document,
         setTimeout,
@@ -313,7 +313,7 @@ test("roll-effects-toast: XSS safety, non-stacking, per-item removal, wrong remi
         innerWidth: 1280,
         sidebar: { id: "rightsidebar", rect: { left: 1280, right: 1580, width: 300, height: 800 } }
     });
-    const offscreenEnv = loadScripts(["src/common/roll-effects-toast.js"], {
+    const offscreenEnv = loadScripts(["src/common/utils.js", "src/common/roll-effects-toast.js"], {
         window: offscreenDom.window,
         document: offscreenDom.document,
         setTimeout,

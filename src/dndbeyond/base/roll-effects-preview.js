@@ -299,7 +299,7 @@ function _buildSheetHintBadge(badge) {
     } else if (badge.kind === "disadv" || badge.text === "D") {
         modClass = "b20-sheet-hint-badge--disadv";
     }
-    return _createTextEl("span", {
+    return E.span({
         class: `b20-sheet-hint-badge ${modClass}`,
         title: badge.title || badge.text
     }, badge.text);
@@ -322,7 +322,7 @@ function _renderSheetHintContainer(container, badges, classNames, insertMode = "
 
     if (!Array.isArray(badges) || badges.length === 0) {
         if (existing) {
-            _removeNode(existing);
+            existing.remove();
         }
         return;
     }
@@ -332,7 +332,7 @@ function _renderSheetHintContainer(container, badges, classNames, insertMode = "
         return;
     }
 
-    const wrapper = existing || _createTextEl("div", { class: classNames });
+    const wrapper = existing || E.div({ class: classNames });
     wrapper.textContent = "";
     for (const badge of badges) {
         wrapper.append(_buildSheetHintBadge(badge));
@@ -341,7 +341,7 @@ function _renderSheetHintContainer(container, badges, classNames, insertMode = "
 
     if (!existing) {
         if (insertMode === "prepend") {
-            _prependNode(container, wrapper);
+            container.prepend(wrapper);
         } else {
             container.append(wrapper);
         }
@@ -537,7 +537,7 @@ function _updateSidebarPreview(char, settings, state) {
 
             if (!anchor || !preview || !preview.hasHints || !preview.sidebarText) {
                 if (existing) {
-                    _removeNode(existing);
+                    existing.remove();
                 }
                 continue;
             }
@@ -547,11 +547,11 @@ function _updateSidebarPreview(char, settings, state) {
                 continue;
             }
 
-            const previewEl = existing || _createTextEl("div", { class: "b20-effects-sidebar-preview" });
+            const previewEl = existing || E.div({ class: "b20-effects-sidebar-preview" });
             previewEl.textContent = preview.sidebarText;
             previewEl.setAttribute("data-b20-preview-sig", preview.sidebarText);
             if (!existing) {
-                const header = _closestMatch(anchor, ".ct-sidebar__header");
+                const header = anchor.closest(".ct-sidebar__header");
                 if (header && header !== pane && typeof pane.contains === "function" && pane.contains(header)) {
                     header.after(previewEl);
                 } else {
@@ -564,7 +564,7 @@ function _updateSidebarPreview(char, settings, state) {
 
     for (const stale of document.querySelectorAll(".b20-effects-sidebar-preview")) {
         if (!activePreviews.has(stale)) {
-            _removeNode(stale);
+            stale.remove();
         }
     }
 }
@@ -627,7 +627,8 @@ function updateSheetRollEffectHints(char) {
     const display = (el, ctx) => _showSheetModifier(el, ctx, settings, state, signature);
     const saveSelector = ".ct-saving-throws-summary__ability-modifier, .ddbc-saving-throws-summary__ability-modifier";
     const attackSelector = ".ct-combat-attack__tohit, .ddbc-combat-attack__tohit";
-    for (const row of document.querySelectorAll(".ct-combat-attack, .ddbc-combat-attack")) {
+    const attackRows = document.querySelectorAll(".ct-combat-attack, .ddbc-combat-attack");
+    for (const row of attackRows) {
         const name = row.querySelector(".ct-combat-attack__label, .ddbc-combat-attack__label")?.textContent || "";
         const range = row.querySelector(".ct-combat-attack__range, .ddbc-combat-attack__range")?.textContent || "";
         const spell = row.classList.contains("ddbc-combat-attack--spell") || row.classList.contains("ct-combat-attack--spell");
@@ -645,7 +646,7 @@ function updateSheetRollEffectHints(char) {
     const saveBoxes = document.querySelectorAll(".ct-saving-throws-box, .ct-saving-throws-summary");
     for (const box of saveBoxes) {
         if (box.classList && box.classList.contains("ct-saving-throws-summary") &&
-            _closestMatch(box.parentNode, ".ct-saving-throws-box")) {
+            box.parentNode?.closest?.(".ct-saving-throws-box")) {
             continue;
         }
         const infoBox = (box.classList && box.classList.contains("ct-saving-throws-box") && typeof box.querySelector === "function")
@@ -653,7 +654,7 @@ function updateSheetRollEffectHints(char) {
             : null;
         if (infoBox) {
             const staleDirect = _findDirectHintChild(box, "b20-sheet-hints-row");
-            if (staleDirect) _removeNode(staleDirect);
+            if (staleDirect) staleDirect.remove();
         }
         _renderSheetHintContainer(
             infoBox || box,
@@ -678,7 +679,7 @@ function updateSheetRollEffectHints(char) {
 
     const combatAttackBoxes = Array.from(document.querySelectorAll(".ct-combat-attacks, .ddbc-combat-attacks"));
     for (const box of combatAttackBoxes) {
-        const primary = _closestMatch(box, ".ct-primary-box");
+        const primary = box.closest(".ct-primary-box");
         if (primary) {
             if (handledPrimaryBoxes.has(primary)) continue;
             handledPrimaryBoxes.add(primary);
@@ -687,9 +688,9 @@ function updateSheetRollEffectHints(char) {
     }
 
     let hasUnscopedAttackTarget = false;
-    for (const atkRow of document.querySelectorAll(".ct-combat-attack, .ddbc-combat-attack")) {
-        if (_closestMatch(atkRow, ".ct-combat-attacks, .ddbc-combat-attacks")) continue;
-        const primary = _closestMatch(atkRow, ".ct-primary-box");
+    for (const atkRow of attackRows) {
+        if (atkRow.closest(".ct-combat-attacks, .ddbc-combat-attacks")) continue;
+        const primary = atkRow.closest(".ct-primary-box");
         if (primary) {
             if (handledPrimaryBoxes.has(primary)) continue;
             handledPrimaryBoxes.add(primary);
@@ -705,7 +706,7 @@ function updateSheetRollEffectHints(char) {
     const attackTargetContainers = new Set(attackTargets.map(t => t.container));
     for (const stale of document.querySelectorAll(".b20-sheet-hints-row--attacks")) {
         if (!attackTargetContainers.has(stale.parentNode)) {
-            _removeNode(stale);
+            stale.remove();
         }
     }
     for (const { container, insertMode, isHeading } of attackTargets) {

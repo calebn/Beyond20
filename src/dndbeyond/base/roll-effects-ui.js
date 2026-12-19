@@ -289,63 +289,6 @@ function _findSheetStripAnchor() {
     return null;
 }
 
-function _removeNode(el) {
-    if (!el) return;
-    if (typeof el.remove === "function") {
-        el.remove();
-    } else if (el.parentNode && Array.isArray(el.parentNode.childNodes)) {
-        const idx = el.parentNode.childNodes.indexOf(el);
-        if (idx !== -1) el.parentNode.childNodes.splice(idx, 1);
-        el.parentNode = null;
-    } else if (el.parentNode && typeof el.parentNode.removeChild === "function") {
-        el.parentNode.removeChild(el);
-    }
-}
-
-function _prependNode(parent, el) {
-    if (!parent || !el) return;
-    if (typeof parent.prepend === "function") {
-        parent.prepend(el);
-    } else if (parent.firstChild && typeof parent.insertBefore === "function") {
-        parent.insertBefore(el, parent.firstChild);
-    } else if (Array.isArray(parent.childNodes)) {
-        el.parentNode = parent;
-        parent.childNodes.unshift(el);
-    } else {
-        parent.append(el);
-    }
-}
-
-function _closestMatch(el, selector) {
-    let cur = el;
-    while (cur && cur.nodeType === 1) {
-        if (typeof cur.matches === "function" && cur.matches(selector)) return cur;
-        cur = cur.parentNode;
-    }
-    return null;
-}
-
-function _createTextEl(tag, attrs = {}, ...children) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-        if (v === undefined || v === null || v === false) continue;
-        if (k === "checked" || k === "disabled" || k === "selected") {
-            el[k] = Boolean(v);
-        } else {
-            el.setAttribute(k, String(v));
-        }
-    }
-    for (const child of children) {
-        if (child === null || child === undefined || child === false) continue;
-        if (typeof child === "string") {
-            el.append(document.createTextNode(child));
-        } else {
-            el.append(child);
-        }
-    }
-    return el;
-}
-
 const EFFECTS_SVG_NS = "http://www.w3.org/2000/svg";
 
 function _createSvgEl(tag, attrs = {}, ...children) {
@@ -436,11 +379,11 @@ function _isAfterRollSummaryItem(item, settings) {
 
 function _buildActiveEffectChip(item, char, settings) {
     const isAfter = _isAfterRollSummaryItem(item, settings);
-    const chip = _createTextEl("span", {
+    const chip = E.span({
         class: `b20-effects-chip b20-effects-chip--${item.tone}${isAfter ? " b20-effects-chip--after" : ""}`,
         title: item.name
     });
-    const labelBtn = _createTextEl("button", {
+    const labelBtn = E.button({
         type: "button",
         class: "b20-effects-chip-label"
     }, item.label);
@@ -451,7 +394,7 @@ function _buildActiveEffectChip(item, char, settings) {
     chip.append(labelBtn);
 
     if (item.quickRoll) {
-        const rollBtn = _createTextEl("button", {
+        const rollBtn = E.button({
             type: "button",
             class: "b20-effects-chip-roll",
             title: `Roll ${item.name} (${item.rollFormula})`,
@@ -466,7 +409,7 @@ function _buildActiveEffectChip(item, char, settings) {
 
     const canRemove = item.kind !== "condition" || item.fromManual;
     if (canRemove) {
-        const removeBtn = _createTextEl("button", {
+        const removeBtn = E.button({
             type: "button",
             class: "b20-effects-chip-remove",
             title: `Disable ${item.name}`,
@@ -510,14 +453,14 @@ function _renderEffectsTriggerAndStrip(bar, strip, char) {
     strip.style.display = "flex";
     strip.textContent = "";
 
-    const label = _createTextEl("span", { class: "b20-effects-sheet-strip-label" }, "Active Effects");
-    const chipsContainer = _createTextEl("div", { class: "b20-effects-sheet-strip-chips" });
+    const label = E.span({ class: "b20-effects-sheet-strip-label" }, "Active Effects");
+    const chipsContainer = E.div({ class: "b20-effects-sheet-strip-chips" });
     for (const item of summary) {
         chipsContainer.append(_buildActiveEffectChip(item, char, settings));
     }
 
-    const actions = _createTextEl("div", { class: "b20-effects-sheet-strip-actions" });
-    const addBtn = _createTextEl("button", {
+    const actions = E.div({ class: "b20-effects-sheet-strip-actions" });
+    const addBtn = E.button({
         type: "button",
         class: "ct-theme-button ct-theme-button--outline ct-theme-button--interactive ct-button character-button b20-effects-btn-compact b20-effects-strip-add",
         title: "Open Roll Effects & Conditions (Alt+E)"
@@ -529,7 +472,7 @@ function _renderEffectsTriggerAndStrip(bar, strip, char) {
     actions.append(addBtn);
 
     if (summary.length >= 2) {
-        const clearBtn = _createTextEl("button", {
+        const clearBtn = E.button({
             type: "button",
             class: "b20-effects-strip-clear",
             title: "Clear all active roll effects"
@@ -554,7 +497,7 @@ function _togglePinnedEffect(char, pinId) {
 
 function _buildPinButton(pinId, labelName, char, pinnedSet) {
     const isPinned = Boolean(pinnedSet && pinnedSet.has(pinId));
-    const btn = _createTextEl("button", {
+    const btn = E.button({
         type: "button",
         class: `b20-effects-pin-btn${isPinned ? " is-pinned" : ""}`,
         "aria-pressed": isPinned ? "true" : "false",
@@ -573,7 +516,7 @@ function _buildPinButton(pinId, labelName, char, pinnedSet) {
 function _appendPromotedBadges(controls, promotedItem, isTopMatch) {
     if (promotedItem && Array.isArray(promotedItem.reasons)) {
         if (promotedItem.reasons.includes("self")) {
-            controls.append(_createTextEl("span", {
+            controls.append(E.span({
                 class: "b20-effects-source-pill b20-effects-source-pill--self",
                 title: "Detected on your character sheet"
             }, "Your sheet"));
@@ -582,14 +525,14 @@ function _appendPromotedBadges(controls, promotedItem, isTopMatch) {
             const partyTitle = Array.isArray(promotedItem.partyLabels) && promotedItem.partyLabels.length > 0
                 ? `From party: ${promotedItem.partyLabels.join(", ")}`
                 : "Granted by party class";
-            controls.append(_createTextEl("span", {
+            controls.append(E.span({
                 class: "b20-effects-source-pill b20-effects-source-pill--party",
                 title: partyTitle
             }, "Party"));
         }
     }
     if (isTopMatch) {
-        controls.append(_createTextEl("span", {
+        controls.append(E.span({
             class: "b20-effects-enter-hint",
             title: "Press Enter to toggle"
         }, "↵"));
@@ -641,20 +584,20 @@ function _toggleSearchResult(char, item) {
 
 function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
     const { promotedItem = null, pinnedSet = new Set(), isTopMatch = false } = options;
-    const row = _createTextEl("div", {
+    const row = E.div({
         class: `b20-effects-row${isTopMatch ? " b20-effects-row--top-match" : ""}`
     });
 
     if (entry.type === "combobox") {
         const currentVal = settings[entry.key] || entry.default;
-        const label = _createTextEl("span", { class: "b20-effects-row-name" }, entry.name);
-        const controls = _createTextEl("div", { class: "b20-effects-row-controls" });
-        const select = _createTextEl("select", {
+        const label = E.span({ class: "b20-effects-row-name" }, entry.name);
+        const controls = E.div({ class: "b20-effects-row-controls" });
+        const select = E.select({
             class: "b20-effects-select",
             "data-setting-key": entry.key
         });
         for (const [val, text] of Object.entries(entry.choices || {})) {
-            const opt = _createTextEl("option", { value: val, selected: val === currentVal }, text);
+            const opt = E.option({ value: val, ...(val === currentVal ? { selected: true } : {}) }, text);
             select.append(opt);
         }
         select.addEventListener("change", () => {
@@ -670,13 +613,13 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
     }
 
     const active = Boolean(settings[entry.key]);
-    const label = _createTextEl("label", { class: "b20-effects-toggle-label" });
-    const checkbox = _createTextEl("input", {
+    const label = E.label({ class: "b20-effects-toggle-label" });
+    const checkbox = E.input({
         type: "checkbox",
         class: "b20-effects-checkbox",
-        checked: active,
         "data-setting-key": entry.key
     });
+    checkbox.checked = active;
     checkbox.addEventListener("change", () => {
         const patch = { [entry.key]: checkbox.checked };
         if (entry.key === "effects-exhaustion-2024" && checkbox.checked) {
@@ -686,27 +629,27 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
         }
         _applyEffectsPatch(char, patch);
     });
-    label.append(checkbox, _createTextEl("span", { class: "b20-effects-row-name" }, entry.name));
+    label.append(checkbox, E.span({ class: "b20-effects-row-name" }, entry.name));
     const timingBadge = _getTimingBadgeLabel(entry.timing, version, entry);
     if (timingBadge) {
-        label.append(_createTextEl("span", {
+        label.append(E.span({
             class: `b20-effects-timing-pill b20-effects-timing-pill--${entry.timing}`,
             title: getEffectTimingNote(entry, version)
         }, timingBadge));
     }
     row.append(label);
 
-    const controls = _createTextEl("div", { class: "b20-effects-row-controls" });
+    const controls = E.div({ class: "b20-effects-row-controls" });
     _appendPromotedBadges(controls, promotedItem, isTopMatch);
 
     if (entry.dieSettingKey) {
         const dieVal = settings[entry.dieSettingKey] || entry.dieDefault;
-        const dieSelect = _createTextEl("select", {
+        const dieSelect = E.select({
             class: "b20-effects-select b20-effects-select--compact",
             "data-setting-key": entry.dieSettingKey
         });
         for (const [val, text] of Object.entries(entry.dieChoices || {})) {
-            dieSelect.append(_createTextEl("option", { value: val, selected: val === dieVal }, text));
+            dieSelect.append(E.option({ value: val, ...(val === dieVal ? { selected: true } : {}) }, text));
         }
         dieSelect.addEventListener("change", () => {
             _applyEffectsPatch(char, { [entry.dieSettingKey]: dieSelect.value });
@@ -716,12 +659,12 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
 
     if (entry.bonusSettingKey) {
         const bonusVal = settings[entry.bonusSettingKey] || entry.bonusDefault;
-        const bonusSelect = _createTextEl("select", {
+        const bonusSelect = E.select({
             class: "b20-effects-select b20-effects-select--compact",
             "data-setting-key": entry.bonusSettingKey
         });
         for (const [val, text] of Object.entries(entry.bonusChoices || {})) {
-            bonusSelect.append(_createTextEl("option", { value: val, selected: val === bonusVal }, text));
+            bonusSelect.append(E.option({ value: val, ...(val === bonusVal ? { selected: true } : {}) }, text));
         }
         bonusSelect.addEventListener("change", () => {
             _applyEffectsPatch(char, { [entry.bonusSettingKey]: bonusSelect.value });
@@ -731,12 +674,12 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
 
     if (entry.signSettingKey) {
         const signVal = settings[entry.signSettingKey] || entry.signDefault;
-        const signSelect = _createTextEl("select", {
+        const signSelect = E.select({
             class: "b20-effects-select b20-effects-select--compact",
             "data-setting-key": entry.signSettingKey
         });
         for (const [val, text] of Object.entries(entry.signChoices || {})) {
-            signSelect.append(_createTextEl("option", { value: val, selected: val === signVal }, text));
+            signSelect.append(E.option({ value: val, ...(val === signVal ? { selected: true } : {}) }, text));
         }
         signSelect.addEventListener("change", () => {
             _applyEffectsPatch(char, { [entry.signSettingKey]: signSelect.value });
@@ -746,12 +689,12 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
 
     if (entry.statSettingKey) {
         const statVal = settings[entry.statSettingKey] || entry.statDefault;
-        const statSelect = _createTextEl("select", {
+        const statSelect = E.select({
             class: "b20-effects-select b20-effects-select--compact",
             "data-setting-key": entry.statSettingKey
         });
         for (const abbr of ROLL_EFFECT_ABILITIES) {
-            statSelect.append(_createTextEl("option", { value: abbr, selected: abbr === statVal }, abbr));
+            statSelect.append(E.option({ value: abbr, ...(abbr === statVal ? { selected: true } : {}) }, abbr));
         }
         statSelect.addEventListener("change", () => {
             _applyEffectsPatch(char, { [entry.statSettingKey]: statSelect.value });
@@ -760,7 +703,7 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
     }
 
     if (entry.quickRoll) {
-        const rollBtn = _createTextEl("button", {
+        const rollBtn = E.button({
             type: "button",
             class: "b20-effects-mini-btn",
             title: `Roll ${entry.name}`
@@ -774,7 +717,7 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
 
     if (entry.lockKey) {
         const locked = Boolean(settings[entry.lockKey]);
-        const lockBtn = _createTextEl("button", {
+        const lockBtn = E.button({
             type: "button",
             class: `b20-effects-lock-btn${locked ? " is-locked" : ""}`,
             title: locked ? "Locked (persists across rolls)" : "One-shot (consumes on matching roll)",
@@ -813,22 +756,22 @@ function _buildConditionRow(condName, char, settings, state, options = {}) {
         "data-condition-name": condName
     };
     if (sectionTag) rowAttrs["data-section"] = sectionTag;
-    const row = _createTextEl("div", rowAttrs);
+    const row = E.div(rowAttrs);
 
     const sheetOnlyTitle = `${condName} is active on your D&D Beyond sheet`;
-    const label = _createTextEl("label", {
+    const label = E.label({
         class: "b20-effects-toggle-label",
         title: isSheetOnly
             ? sheetOnlyTitle
             : (isSheet ? `${condName} (active on D&D Beyond sheet)` : condName)
     });
-    const cb = _createTextEl("input", {
+    const cb = E.input({
         type: "checkbox",
-        class: "b20-effects-checkbox",
-        checked: isActive,
-        disabled: isSheetOnly,
-        title: isSheetOnly ? sheetOnlyTitle : undefined
+        class: "b20-effects-checkbox"
     });
+    cb.checked = isActive;
+    cb.disabled = isSheetOnly;
+    if (isSheetOnly) cb.setAttribute("title", sheetOnlyTitle);
     cb.addEventListener("change", () => {
         if (isSheetOnly) return;
         const rawManual = Array.isArray(settings["effects-manual-conditions"])
@@ -840,10 +783,10 @@ function _buildConditionRow(condName, char, settings, state, options = {}) {
         _applyEffectsPatch(char, { "effects-manual-conditions": next });
     });
     const displayName = isSheet && !isManual ? `${condName} (DDB)` : condName;
-    label.append(cb, _createTextEl("span", { class: "b20-effects-row-name" }, displayName));
+    label.append(cb, E.span({ class: "b20-effects-row-name" }, displayName));
     row.append(label);
 
-    const controls = _createTextEl("div", { class: "b20-effects-row-controls" });
+    const controls = E.div({ class: "b20-effects-row-controls" });
     _appendPromotedBadges(controls, promotedItem, isTopMatch);
     controls.append(_buildPinButton(`condition:${condName}`, condName, char, pinnedSet));
     row.append(controls);
@@ -857,14 +800,14 @@ function _buildCustomEffectRow(custom, customList, char, settings, version, opti
         "data-custom-id": custom.id
     };
     if (sectionTag) rowAttrs["data-section"] = sectionTag;
-    const itemRow = _createTextEl("div", rowAttrs);
+    const itemRow = E.div(rowAttrs);
 
-    const label = _createTextEl("label", { class: "b20-effects-toggle-label" });
-    const cb = _createTextEl("input", {
+    const label = E.label({ class: "b20-effects-toggle-label" });
+    const cb = E.input({
         type: "checkbox",
-        class: "b20-effects-checkbox",
-        checked: custom.enabled
+        class: "b20-effects-checkbox"
     });
+    cb.checked = custom.enabled;
     cb.addEventListener("change", () => {
         const next = customList.map(c => c.id === custom.id ? { ...c, enabled: cb.checked } : c);
         _applyEffectsPatch(char, { "effects-custom": next });
@@ -877,21 +820,21 @@ function _buildCustomEffectRow(custom, customList, char, settings, version, opti
     const metaText = metaParts.length > 0 ? ` (${metaParts.join(", ")})` : "";
     label.append(
         cb,
-        _createTextEl("span", { class: "b20-effects-row-name" }, `${custom.name}${metaText}`)
+        E.span({ class: "b20-effects-row-name" }, `${custom.name}${metaText}`)
     );
     const customTimingBadge = _getTimingBadgeLabel(custom.timing, version, custom);
     if (customTimingBadge) {
-        label.append(_createTextEl("span", {
+        label.append(E.span({
             class: `b20-effects-timing-pill b20-effects-timing-pill--${custom.timing}`,
             title: getEffectTimingNote({ timing: custom.timing }, version)
         }, customTimingBadge));
     }
 
-    const controls = _createTextEl("div", { class: "b20-effects-row-controls" });
+    const controls = E.div({ class: "b20-effects-row-controls" });
     _appendPromotedBadges(controls, promotedItem, isTopMatch);
     controls.append(_buildPinButton(`custom:${custom.id}`, custom.name, char, pinnedSet));
 
-    const delBtn = _createTextEl("button", {
+    const delBtn = E.button({
         type: "button",
         class: "b20-effects-delete-btn",
         title: `Delete ${custom.name}`,
@@ -928,7 +871,7 @@ function _ensurePopoverChrome(popover) {
     popover.addEventListener("keydown", stopPopoverHotkeyLeak);
     popover.addEventListener("keyup", stopPopoverHotkeyLeak);
 
-    const closeBtn = _createTextEl("button", {
+    const closeBtn = E.button({
         type: "button",
         class: "b20-effects-close-btn",
         "aria-label": "Close"
@@ -938,25 +881,25 @@ function _ensurePopoverChrome(popover) {
         _closeEffectsPopover();
     });
 
-    const header = _createTextEl("div", { class: "b20-effects-popover-header" },
-        _createTextEl("span", { class: "b20-effects-popover-title" }, "Roll Effects & Conditions"),
+    const header = E.div({ class: "b20-effects-popover-header" },
+        E.span({ class: "b20-effects-popover-title" }, "Roll Effects & Conditions"),
         closeBtn
     );
 
-    const searchInput = _createTextEl("input", {
+    const searchInput = E.input({
         type: "search",
         class: "b20-effects-search-input",
         placeholder: "Search effects, classes, or roll types...",
         "aria-label": "Search effects, classes, or roll types"
     });
-    const clearSearchBtn = _createTextEl("button", {
+    const clearSearchBtn = E.button({
         type: "button",
         class: "b20-effects-search-clear",
         title: "Clear search",
         "aria-label": "Clear search",
         style: "display: none;"
     }, "×");
-    const activeFilterBtn = _createTextEl("button", {
+    const activeFilterBtn = E.button({
         type: "button",
         class: "b20-effects-active-filter-btn",
         "aria-pressed": "false",
@@ -1014,15 +957,15 @@ function _ensurePopoverChrome(popover) {
         }
     });
 
-    const searchBar = _createTextEl("div", { class: "b20-effects-search-bar" },
+    const searchBar = E.div({ class: "b20-effects-search-bar" },
         searchInput,
         clearSearchBtn,
         activeFilterBtn
     );
 
-    const body = _createTextEl("div", { class: "b20-effects-popover-body" });
+    const body = E.div({ class: "b20-effects-popover-body" });
 
-    const clearBtn = _createTextEl("button", {
+    const clearBtn = E.button({
         type: "button",
         class: "b20-effects-clear-btn"
     }, "Clear Active");
@@ -1031,7 +974,7 @@ function _ensurePopoverChrome(popover) {
         const activeChar = ROLL_EFFECTS_UI_STATE.character;
         _applyEffectsPatch(activeChar, buildClearActiveEffectsPatch(_getEffectsCharSettings(activeChar)));
     });
-    const footer = _createTextEl("div", { class: "b20-effects-popover-footer" }, clearBtn);
+    const footer = E.div({ class: "b20-effects-popover-footer" }, clearBtn);
 
     popover.append(header, searchBar, body, footer);
 }
@@ -1136,15 +1079,15 @@ function _renderFilteredEffects(body, popover, ctx, trimmedQuery) {
     const results = searchRollEffects(trimmedQuery, settings, state, { activeOnly });
     const sectionTag = activeOnly ? "active" : "search";
     const title = activeOnly ? "Active Effects & Conditions" : "Search Results";
-    const section = _createTextEl("div", { class: "b20-effects-section b20-effects-" + sectionTag + "-section" },
-        _createTextEl("div", { class: "b20-effects-section-title" }, `${title} (${results.length})`)
+    const section = E.div({ class: "b20-effects-section b20-effects-" + sectionTag + "-section" },
+        E.div({ class: "b20-effects-section-title" }, `${title} (${results.length})`)
     );
     for (const [index, item] of results.entries()) {
         const row = _renderDiscoveryItemRow(item, { ...ctx, sectionTag, isTopMatch: trimmedQuery !== "" && index === 0 });
         if (row) section.append(row);
     }
     if (!results.length && activeOnly) {
-        const showAllBtn = _createTextEl("button", {
+        const showAllBtn = E.button({
             type: "button",
             class: "b20-effects-show-all-btn"
         }, "Show all");
@@ -1153,12 +1096,12 @@ function _renderFilteredEffects(body, popover, ctx, trimmedQuery) {
             ROLL_EFFECTS_UI_STATE.activeOnly = false;
             updateRollEffectsBar(char);
         });
-        section.append(_createTextEl("div", { class: "b20-effects-empty-state" },
-            _createTextEl("div", { class: "b20-effects-empty-text" }, "No active effects or conditions"),
+        section.append(E.div({ class: "b20-effects-empty-state" },
+            E.div({ class: "b20-effects-empty-text" }, "No active effects or conditions"),
             showAllBtn
         ));
     } else if (!results.length) {
-        const createBtn = _createTextEl("button", {
+        const createBtn = E.button({
             type: "button",
             class: "b20-effects-create-from-search"
         }, `+ Create custom effect "${trimmedQuery}"`);
@@ -1185,8 +1128,8 @@ function _renderFilteredEffects(body, popover, ctx, trimmedQuery) {
                 }
             }
         });
-        section.append(_createTextEl("div", { class: "b20-effects-empty-state" },
-            _createTextEl("div", { class: "b20-effects-empty-text" }, "No matching effects"),
+        section.append(E.div({ class: "b20-effects-empty-state" },
+            E.div({ class: "b20-effects-empty-text" }, "No matching effects"),
             createBtn
         ));
     }
@@ -1194,24 +1137,22 @@ function _renderFilteredEffects(body, popover, ctx, trimmedQuery) {
 }
 
 function _renderReminderMode(body, { char, settings }) {
-    const remindVal = [REMIND_MODES.PROMPT, REMIND_MODES.AFTER_ONLY, REMIND_MODES.AUTO].includes(settings["effects-remind-mode"])
-        ? settings["effects-remind-mode"]
-        : REMIND_MODES.PROMPT;
-    const remindSelect = _createTextEl("select", {
+    const mode = character_settings["effects-remind-mode"];
+    const remindVal = settings["effects-remind-mode"] || mode.default;
+    const remindSelect = E.select({
         class: "b20-effects-select b20-effects-remind-select",
         "data-setting-key": "effects-remind-mode"
-    },
-        _createTextEl("option", { value: REMIND_MODES.PROMPT, selected: remindVal === REMIND_MODES.PROMPT }, "Remind me (5e timing)"),
-        _createTextEl("option", { value: REMIND_MODES.AFTER_ONLY, selected: remindVal === REMIND_MODES.AFTER_ONLY }, "Post-roll reminders only"),
-        _createTextEl("option", { value: REMIND_MODES.AUTO, selected: remindVal === REMIND_MODES.AUTO }, "Auto-apply all (no prompts)")
-    );
+    });
+    for (const [value, label] of Object.entries(mode.choices)) {
+        remindSelect.append(E.option({ value, ...(value === remindVal ? { selected: true } : {}) }, label));
+    }
     remindSelect.addEventListener("change", () => {
         _applyEffectsPatch(char, { "effects-remind-mode": remindSelect.value });
     });
-    const remindBar = _createTextEl("div", { class: "b20-effects-remind-bar" },
-        _createTextEl("span", {
+    const remindBar = E.div({ class: "b20-effects-remind-bar" },
+        E.span({
             class: "b20-effects-remind-label",
-            title: "Choose whether optional 5e roll effects prompt before rolling, remind after rolling, or auto-apply."
+            title: mode.description
         }, "Remind Me"),
         remindSelect
     );
@@ -1222,7 +1163,7 @@ function _renderPromotedEffects(body, ctx) {
     const { char, settings, promoted } = ctx;
     const selectedPartyClasses = normalizePartyClasses(settings["effects-party-classes"]);
     const partyClassSet = new Set(selectedPartyClasses);
-    const partyBtn = _createTextEl("button", {
+    const partyBtn = E.button({
         type: "button",
         class: `b20-effects-party-btn${ROLL_EFFECTS_UI_STATE.partyPickerOpen || selectedPartyClasses.length > 0 ? " is-active" : ""}`,
         "aria-expanded": ROLL_EFFECTS_UI_STATE.partyPickerOpen ? "true" : "false"
@@ -1233,18 +1174,18 @@ function _renderPromotedEffects(body, ctx) {
         updateRollEffectsBar(char);
     });
 
-    const promotedSection = _createTextEl("div", { class: "b20-effects-section b20-effects-promoted-section" },
-        _createTextEl("div", { class: "b20-effects-section-header" },
-            _createTextEl("div", { class: "b20-effects-section-title" }, "Party & Pinned"),
+    const promotedSection = E.div({ class: "b20-effects-section b20-effects-promoted-section" },
+        E.div({ class: "b20-effects-section-header" },
+            E.div({ class: "b20-effects-section-title" }, "Party & Pinned"),
             partyBtn
         )
     );
 
     if (ROLL_EFFECTS_UI_STATE.partyPickerOpen) {
-        const partyGrid = _createTextEl("div", { class: "b20-effects-party-grid" });
+        const partyGrid = E.div({ class: "b20-effects-party-grid" });
         for (const cls of Object.values(ROLL_EFFECT_PARTY_CLASSES)) {
             const isSelected = partyClassSet.has(cls.id);
-            const pill = _createTextEl("button", {
+            const pill = E.button({
                 type: "button",
                 class: `b20-effects-party-pill${isSelected ? " is-active" : ""}`,
                 "data-party-class": cls.id,
@@ -1268,7 +1209,7 @@ function _renderPromotedEffects(body, ctx) {
             if (row) promotedSection.append(row);
         }
     } else if (!ROLL_EFFECTS_UI_STATE.partyPickerOpen) {
-        promotedSection.append(_createTextEl("div", { class: "b20-effects-empty-hint" }, "Pick your party's classes or pin frequent effects"));
+        promotedSection.append(E.div({ class: "b20-effects-empty-hint" }, "Pick your party's classes or pin frequent effects"));
     }
     body.append(promotedSection);
 }
@@ -1276,8 +1217,8 @@ function _renderPromotedEffects(body, ctx) {
 function _renderCoreEffects(body, { char, settings, version, pinnedSet }, promotedBuiltinKeys) {
     const coreEntries = Object.values(ROLL_EFFECT_REGISTRY).filter(e => e.tier === "core" && !promotedBuiltinKeys.has(e.key));
     if (coreEntries.length > 0) {
-        const coreSection = _createTextEl("div", { class: "b20-effects-section" },
-            _createTextEl("div", { class: "b20-effects-section-title" }, "Core Buffs & Debuffs")
+        const coreSection = E.div({ class: "b20-effects-section" },
+            E.div({ class: "b20-effects-section-title" }, "Core Buffs & Debuffs")
         );
         for (const entry of coreEntries) {
             coreSection.append(_buildEffectRow(entry, char, settings, version, { pinnedSet }));
@@ -1287,8 +1228,8 @@ function _renderCoreEffects(body, { char, settings, version, pinnedSet }, promot
 }
 
 function _renderConditionEffects(body, { char, settings, state, version, pinnedSet }) {
-    const condSection = _createTextEl("div", { class: "b20-effects-section" },
-        _createTextEl("div", { class: "b20-effects-section-title" }, "Conditions & Exhaustion")
+    const condSection = E.div({ class: "b20-effects-section" },
+        E.div({ class: "b20-effects-section-title" }, "Conditions & Exhaustion")
     );
     condSection.append(_buildEffectRow(ROLL_EFFECT_REGISTRY["effects-auto-conditions"], char, settings, version, { pinnedSet }));
     condSection.append(_buildEffectRow(ROLL_EFFECT_REGISTRY["effects-exhaustion-2024"], char, settings, version, { pinnedSet }));
@@ -1300,14 +1241,14 @@ function _renderConditionEffects(body, { char, settings, state, version, pinnedS
     const sheetList = settings["effects-auto-conditions"]
         ? state.conditions.map(c => String(c).toLowerCase())
         : [];
-    const condGrid = _createTextEl("div", { class: "b20-effects-condition-grid" });
+    const condGrid = E.div({ class: "b20-effects-condition-grid" });
     for (const condName of Object.keys(CONDITION_ROLL_EFFECTS)) {
         const lower = condName.toLowerCase();
         const isManual = manualList.includes(lower);
         const isSheet = sheetList.includes(lower);
         const isActive = isManual || isSheet;
-        const condItem = _createTextEl("span", { class: "b20-effects-condition-item" });
-        const btn = _createTextEl("button", {
+        const condItem = E.span({ class: "b20-effects-condition-item" });
+        const btn = E.button({
             type: "button",
             class: `b20-effects-pill${isActive ? " is-active" : ""}${isSheet && !isManual ? " is-sheet" : ""}`,
             title: isSheet ? `${condName} (active on D&D Beyond sheet)` : condName
@@ -1332,8 +1273,8 @@ function _renderConditionEffects(body, { char, settings, state, version, pinnedS
 function _renderExtendedEffects(body, { char, settings, version, pinnedSet }, promotedBuiltinKeys) {
     const extendedEntries = Object.values(ROLL_EFFECT_REGISTRY).filter(e => e.tier === "extended" && !promotedBuiltinKeys.has(e.key));
     if (extendedEntries.length > 0) {
-        const moreDetails = _createTextEl("details", { class: "b20-effects-details" },
-            _createTextEl("summary", { class: "b20-effects-details-summary" }, "More 5e Effects")
+        const moreDetails = E.details({ class: "b20-effects-details" },
+            E.summary({ class: "b20-effects-details-summary" }, "More 5e Effects")
         );
         if (ROLL_EFFECTS_UI_STATE.moreOpen) {
             moreDetails.open = true;
@@ -1350,14 +1291,14 @@ function _renderExtendedEffects(body, { char, settings, version, pinnedSet }, pr
 }
 
 function _renderCustomEffects(body, { char, settings, version, pinnedSet, customList }) {
-    const customSection = _createTextEl("div", { class: "b20-effects-section" },
-        _createTextEl("div", { class: "b20-effects-section-title" }, "Custom Modifiers")
+    const customSection = E.div({ class: "b20-effects-section" },
+        E.div({ class: "b20-effects-section-title" }, "Custom Modifiers")
     );
     for (const custom of customList) {
         customSection.append(_buildCustomEffectRow(custom, customList, char, settings, version, { pinnedSet, sectionTag: "custom" }));
     }
 
-    const toggleFormBtn = _createTextEl("button", {
+    const toggleFormBtn = E.button({
         type: "button",
         class: "b20-effects-add-toggle"
     }, ROLL_EFFECTS_UI_STATE.customFormOpen ? "− Hide Custom Form" : "+ Add Custom Effect");
@@ -1375,8 +1316,8 @@ function _renderCustomEffects(body, { char, settings, version, pinnedSet, custom
 }
 
 function _buildCustomEffectForm(char, customList) {
-    const form = _createTextEl("div", { class: "b20-effects-custom-form" });
-    const nameInput = _createTextEl("input", {
+    const form = E.div({ class: "b20-effects-custom-form" });
+    const nameInput = E.input({
         type: "text",
         class: "b20-effects-input",
         placeholder: "Name (e.g. Inspiring Leader)"
@@ -1387,27 +1328,27 @@ function _buildCustomEffectForm(char, customList) {
     nameInput.addEventListener("input", () => {
         ROLL_EFFECTS_UI_STATE.pendingCustomName = nameInput.value;
     });
-    const bonusInput = _createTextEl("input", {
+    const bonusInput = E.input({
         type: "text",
         class: "b20-effects-input",
         placeholder: "Bonus (e.g. +1d4 or +2)"
     });
-    const advSelect = _createTextEl("select", { class: "b20-effects-select" },
-        _createTextEl("option", { value: "none", selected: true }, "Adv/Dis: None"),
-        _createTextEl("option", { value: "advantage" }, "Advantage"),
-        _createTextEl("option", { value: "disadvantage" }, "Disadvantage")
+    const advSelect = E.select({ class: "b20-effects-select" },
+        E.option({ value: "none", selected: true }, "Adv/Dis: None"),
+        E.option({ value: "advantage" }, "Advantage"),
+        E.option({ value: "disadvantage" }, "Disadvantage")
     );
-    const timingSelect = _createTextEl("select", {
+    const timingSelect = E.select({
         class: "b20-effects-select b20-effects-custom-timing",
         "aria-label": "Timing"
     },
-        _createTextEl("option", { value: ROLL_TIMING.ALWAYS, selected: true }, "Always (auto)"),
-        _createTextEl("option", { value: ROLL_TIMING.BEFORE }, "Before roll"),
-        _createTextEl("option", { value: ROLL_TIMING.EITHER }, "Before or after"),
-        _createTextEl("option", { value: ROLL_TIMING.AFTER }, "After roll")
+        E.option({ value: ROLL_TIMING.ALWAYS, selected: true }, "Always (auto)"),
+        E.option({ value: ROLL_TIMING.BEFORE }, "Before roll"),
+        E.option({ value: ROLL_TIMING.EITHER }, "Before or after"),
+        E.option({ value: ROLL_TIMING.AFTER }, "After roll")
     );
-    const scopeRow = _createTextEl("div", { class: "b20-effects-scope-pills" });
-    const errorEl = _createTextEl("div", {
+    const scopeRow = E.div({ class: "b20-effects-scope-pills" });
+    const errorEl = E.div({
         class: "b20-effects-form-error",
         role: "alert",
         style: "display: none;"
@@ -1439,7 +1380,7 @@ function _buildCustomEffectForm(char, customList) {
     ];
     const selectedScopes = new Set(["attack"]);
     for (const sd of scopeDefs) {
-        const pill = _createTextEl("button", {
+        const pill = E.button({
             type: "button",
             class: `b20-effects-pill${selectedScopes.has(sd.scope) ? " is-active" : ""}`,
             "data-scope": sd.scope
@@ -1457,11 +1398,11 @@ function _buildCustomEffectForm(char, customList) {
         });
         scopeRow.append(pill);
     }
-    const oneShotLabel = _createTextEl("label", { class: "b20-effects-toggle-label" });
-    const oneShotCb = _createTextEl("input", { type: "checkbox", class: "b20-effects-checkbox" });
-    oneShotLabel.append(oneShotCb, _createTextEl("span", {}, "One-shot (consume after roll)"));
+    const oneShotLabel = E.label({ class: "b20-effects-toggle-label" });
+    const oneShotCb = E.input({ type: "checkbox", class: "b20-effects-checkbox" });
+    oneShotLabel.append(oneShotCb, E.span({}, "One-shot (consume after roll)"));
 
-    const submitBtn = _createTextEl("button", {
+    const submitBtn = E.button({
         type: "button",
         class: "b20-effects-submit-btn"
     }, "Add");
@@ -1536,7 +1477,7 @@ function _toggleEffectsPopover(char, anchorEl = null) {
 function removeRollEffectsUI() {
     _closeEffectsPopover();
     for (const key of ["bar", "strip", "popover"]) {
-        _removeNode(ROLL_EFFECTS_UI_STATE[key]);
+        ROLL_EFFECTS_UI_STATE[key]?.remove();
         ROLL_EFFECTS_UI_STATE[key] = null;
     }
     ROLL_EFFECTS_UI_STATE.lastSignature = "";
@@ -1545,7 +1486,7 @@ function removeRollEffectsUI() {
         dismissPostRollEffectsReminder();
     }
     for (const node of document.querySelectorAll(".b20-sheet-hints-row, .b20-sheet-hints-inline, .b20-effects-sidebar-preview, .b20-effects-conditions-drawer")) {
-        _removeNode(node);
+        node.remove();
     }
     for (const node of document.querySelectorAll("[data-b20-breakdown]")) {
         const previous = sheetModifierCache.get(node);
@@ -1577,17 +1518,17 @@ function injectRollEffectsBar(char) {
         const found = _findRollEffectsAnchor();
         if (!found) return;
 
-        const bar = _createTextEl("div", {
+        const bar = E.div({
             class: `ct-character-header-${found.type}__group b20-effects-bar`
         });
-        const trigger = _createTextEl("button", {
+        const trigger = E.button({
             type: "button",
             class: `ct-character-header-${found.type}__button b20-effects-trigger`,
             "aria-expanded": "false",
             title: "Beyond20 Roll Effects & Conditions (Alt+E)"
         },
-            _createTextEl("span", { class: `ct-character-header-${found.type}__button-label b20-effects-trigger-label` }, "Effects"),
-            _createTextEl("span", { class: "b20-effects-count", style: "display: none;" })
+            E.span({ class: `ct-character-header-${found.type}__button-label b20-effects-trigger-label` }, "Effects"),
+            E.span({ class: "b20-effects-count", style: "display: none;" })
         );
         trigger.addEventListener("click", (ev) => {
             ev.stopPropagation();
@@ -1598,7 +1539,7 @@ function injectRollEffectsBar(char) {
         ROLL_EFFECTS_UI_STATE.bar = bar;
 
         if (!ROLL_EFFECTS_UI_STATE.popover || !document.body.contains(ROLL_EFFECTS_UI_STATE.popover)) {
-            const popover = _createTextEl("div", {
+            const popover = E.div({
                 class: "b20-effects-popover",
                 style: "display: none;"
             });
@@ -1614,14 +1555,14 @@ function injectRollEffectsBar(char) {
     if (!stripInDom) {
         const stripAnchor = _findSheetStripAnchor();
         if (stripAnchor) {
-            const strip = _createTextEl("div", {
+            const strip = E.div({
                 class: "b20-effects-sheet-strip",
                 style: "display: none;"
             });
             if (stripAnchor.mode === "after") {
                 stripAnchor.el.after(strip);
             } else {
-                _prependNode(stripAnchor.el, strip);
+                stripAnchor.el.prepend(strip);
             }
             ROLL_EFFECTS_UI_STATE.strip = strip;
             ROLL_EFFECTS_UI_STATE.lastSignature = "";
@@ -1712,10 +1653,10 @@ function injectConditionsDrawerEffects(char, pane) {
         return;
     }
 
-    const drawer = existing || _createTextEl("div", { class: "b20-effects-conditions-drawer" });
+    const drawer = existing || E.div({ class: "b20-effects-conditions-drawer" });
     drawer.textContent = "";
 
-    const allBtn = _createTextEl("button", {
+    const allBtn = E.button({
         type: "button",
         class: "ct-theme-button ct-theme-button--outline ct-theme-button--interactive ct-button character-button b20-effects-btn-compact b20-effects-drawer-all-btn",
         title: "Open all Roll Effects & Conditions"
@@ -1731,28 +1672,28 @@ function injectConditionsDrawerEffects(char, pane) {
         }
     });
 
-    const header = _createTextEl("div", { class: "b20-effects-drawer-header" },
-        _createTextEl("span", { class: "b20-effects-drawer-title" }, "Beyond 20 Roll Effects"),
+    const header = E.div({ class: "b20-effects-drawer-header" },
+        E.span({ class: "b20-effects-drawer-title" }, "Beyond 20 Roll Effects"),
         allBtn
     );
 
-    const autoCb = _createTextEl("input", {
+    const autoCb = E.input({
         type: "checkbox",
         class: "b20-effects-checkbox b20-effects-drawer-auto-toggle",
-        checked: autoConditions,
         "data-setting-key": "effects-auto-conditions"
     });
+    autoCb.checked = autoConditions;
     autoCb.addEventListener("change", () => {
         _applyEffectsPatch(char, { "effects-auto-conditions": autoCb.checked });
     });
-    const autoRow = _createTextEl("label", { class: "b20-effects-drawer-auto-row" },
+    const autoRow = E.label({ class: "b20-effects-drawer-auto-row" },
         autoCb,
-        _createTextEl("span", { class: "b20-effects-drawer-auto-label" }, "Auto-apply Conditions to Rolls")
+        E.span({ class: "b20-effects-drawer-auto-label" }, "Auto-apply Conditions to Rolls")
     );
 
-    const quickGrid = _createTextEl("div", { class: "b20-effects-drawer-quick-grid" });
+    const quickGrid = E.div({ class: "b20-effects-drawer-quick-grid" });
     for (const { entry, isActive, label } of quickItems) {
-        const btn = _createTextEl("button", {
+        const btn = E.button({
             type: "button",
             class: `b20-effects-drawer-toggle${isActive ? " is-active" : ""}`,
             "data-setting-key": entry.key,
@@ -1784,14 +1725,7 @@ function injectConditionsDrawerEffects(char, pane) {
                 }
             }
         }
-        if (directHeader && typeof directHeader.after === "function") {
-            directHeader.after(drawer);
-        } else if (typeof root.prepend === "function") {
-            root.prepend(drawer);
-        } else if (root.firstChild && typeof root.insertBefore === "function") {
-            root.insertBefore(drawer, root.firstChild);
-        } else {
-            root.append(drawer);
-        }
+        if (directHeader) directHeader.after(drawer);
+        else root.prepend(drawer);
     }
 }

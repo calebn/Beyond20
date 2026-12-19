@@ -73,6 +73,7 @@ class FakeElement {
     setAttribute(k, v) {
         this._attrs[k] = String(v);
         if (k === "class") this.classList._syncFromAttr(v);
+        if (k === "selected") this.selected = true;
         if (k === "value") this.value = String(v);
         if (k === "style") {
             for (const decl of String(v).split(";")) {

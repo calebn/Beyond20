@@ -1203,6 +1203,7 @@ span.dice-roll.beyond20-tooltip-content {
 /* Shared Semantic Tone Classes */
 .b20-effects-chip--buff,
 .b20-sheet-hint-badge--buff,
+.b20-sheet-hint-badge--either,
 .b20-effects-timing-pill--either,
 .b20-effects-source-pill--party,
 .b20-effects-active-filter-btn.is-active,
@@ -1237,12 +1238,14 @@ span.dice-roll.beyond20-tooltip-content {
 }
 
 .b20-effects-chip--after,
+.b20-sheet-hint-badge--after,
 .b20-effects-timing-pill--after {
     background: var(--b20-fx-after-bg);
     border-color: var(--b20-fx-after-border);
     color: var(--b20-fx-after-text);
 }
 
+.b20-sheet-hint-badge--before,
 .b20-effects-timing-pill--before {
     background: var(--b20-fx-before-bg);
     border-color: var(--b20-fx-before-border);
