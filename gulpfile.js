@@ -150,6 +150,7 @@ const SRC_FILES = {
         "src/dndbeyond/base/character.js",
         "src/common/roll-effects-toast.js",
         "src/dndbeyond/base/roll-effects-search.js",
+        "src/dndbeyond/base/roll-effects-tooltip.js",
         "src/dndbeyond/base/roll-effects-preview.js",
         "src/dndbeyond/base/roll-effects-reminders.js",
         "src/dndbeyond/base/roll-effects-ui.js",

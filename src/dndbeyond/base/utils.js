@@ -1297,6 +1297,9 @@ function _sendCustomMessageToBeyond20(message) {
 }
 
 function deactivateTooltipListeners(el) {
+    if (typeof rollEffectTooltip !== "undefined") {
+        for (let i = 0; i < el.length; i++) rollEffectTooltip.quickPreviews.delete(el[i]);
+    }
     return el.off('mouseenter').off('mouseleave').off('click');
 }
 
@@ -1335,6 +1338,12 @@ function _syncSheetThemeColor(el) {
 }
 
 function activateTooltipListeners(el, direction, tooltip, callback, previewBuilder = null) {
+    if (previewBuilder && typeof rollEffectTooltip !== "undefined") {
+        for (let i = 0; i < el.length; i++) {
+            const node = el[i];
+            rollEffectTooltip.quickPreviews.set(node, () => previewBuilder($(node)));
+        }
+    }
     el.on('mouseenter', (e) => {
         if (quickRollHideId)
             clearTimeout(quickRollHideId);
@@ -1342,31 +1351,6 @@ function activateTooltipListeners(el, direction, tooltip, callback, previewBuild
 
         const target = $(e.currentTarget)
         _syncSheetThemeColor(tooltip && tooltip[0]);
-        const hintEl = tooltip.find(".beyond20-quick-roll-effects-hint");
-        let hasPreview = false;
-        if (hintEl.length > 0) {
-            const previewText = e.currentTarget.getAttribute("data-b20-breakdown") ||
-                e.currentTarget.querySelector("[data-b20-breakdown]")?.getAttribute("data-b20-breakdown") ||
-                (typeof previewBuilder === "function" ? String(previewBuilder(target) || "") : "");
-            if (hintEl[0].textContent !== previewText) {
-                hintEl[0].textContent = previewText;
-            }
-            if (previewText) {
-                hasPreview = true;
-                if (direction === "up") {
-                    hintEl[0].style.bottom = "calc(100% + 6px)";
-                    hintEl[0].style.top = "auto";
-                } else {
-                    hintEl[0].style.top = "calc(100% + 6px)";
-                    hintEl[0].style.bottom = "auto";
-                }
-                hintEl[0].style.left = "50%";
-                hintEl[0].style.transform = "translateX(-50%)";
-                hintEl.show();
-            } else {
-                hintEl.hide();
-            }
-        }
         const position = target.offset()
         if (direction === "up") {
             position.left += target.outerWidth() / 2 - tooltip.outerWidth() / 2;
@@ -1386,23 +1370,6 @@ function activateTooltipListeners(el, direction, tooltip, callback, previewBuild
             e.stopPropagation();
             callback(el);
         });
-        if (hasPreview && hintEl.length > 0 && typeof hintEl[0].getBoundingClientRect === "function") {
-            const vw = (typeof window !== "undefined" && window.innerWidth) ? window.innerWidth : 0;
-            const hintRect = hintEl[0].getBoundingClientRect();
-            if (vw > 0 && hintRect && (hintRect.right - hintRect.left) > 0) {
-                let delta = 0;
-                if (hintRect.left < 4) {
-                    delta = 4 - hintRect.left;
-                } else if (hintRect.right > vw - 4) {
-                    delta = Math.max(4 - hintRect.left, (vw - 4) - hintRect.right);
-                }
-                if (delta > 0) {
-                    hintEl[0].style.transform = `translateX(calc(-50% + ${Math.ceil(delta)}px))`;
-                } else if (delta < 0) {
-                    hintEl[0].style.transform = `translateX(calc(-50% - ${Math.ceil(Math.abs(delta))}px))`;
-                }
-            }
-        }
         el.off('click').on('click', (e) => {
             if ($(e.currentTarget).hasClass('integrated-dice__container') || $(e.currentTarget).find(".integrated-dice__container").length > 0) {
                 e.stopPropagation();
@@ -1438,8 +1405,7 @@ function getQuickRollTooltip() {
         const icon = getBadgeIconFromClass(rolltype_class, "32");
         const img = E.img({ class: "beyond20-quick-roll-icon", src: icon, style: "margin-right: 5px;margin-left: 5px;padding: 5px 5px;" });
         const indicator = E.img({ class: "beyond20-quick-roll-indicator", src: chrome.runtime.getURL("images/quick-roll-indicator.png") });
-        const effectsHint = E.div({ class: "beyond20-quick-roll-effects-hint", style: "display: none;" });
-        const div = E.div({ class: "beyond20-quick-roll-tooltip " + getRollTypeButtonClass(character) }, img, indicator, effectsHint);
+        const div = E.div({ class: "beyond20-quick-roll-tooltip " + getRollTypeButtonClass(character) }, img, indicator);
         beyond20_tooltip = $(div);
         beyond20_tooltip.css({
             "position": "absolute",

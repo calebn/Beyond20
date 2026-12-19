@@ -66,6 +66,26 @@ function _pushUniqueChip(list, seen, chip) {
     list.push(chip);
 }
 
+function _effectRollHeading(context) {
+    const ability = ROLL_EFFECT_ABILITY_NAMES[normalizeEffectAbility(context.ability)];
+    switch (context.type) {
+        case "saving-throw": return ability ? ability + " save" : "Saving throw";
+        case "death-save": return "Death save";
+        case "skill": return (context.skill || "Skill") + " check";
+        case "ability": return (ability || "Ability") + " check";
+        case "initiative": return "Initiative";
+        default: return [context.name, context.rollDamage ? "damage" : "attack"].filter(Boolean).join(" ");
+    }
+}
+
+function _describeRollEffect(item) {
+    const parts = [];
+    if (item.bonus) parts.push(item.bonus + " from " + item.label);
+    if (item.advantage === "advantage") parts.push("Advantage from " + item.label);
+    if (item.advantage === "disadvantage") parts.push("Disadvantage from " + item.label);
+    return parts.join("\n");
+}
+
 function getRollEffectsPreview(previewContext = {}, characterSettings = {}, characterState = {}, options = {}) {
     const ctxInput = previewContext && typeof previewContext === "object" ? previewContext : {};
     const rawSettings = characterSettings || {};
@@ -93,6 +113,8 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
         request["to-hit"] = rawToHit === true ? "+0" : rawToHit;
     }
 
+    const details = [];
+    const optionalDetails = [];
     const bonusTerms = [];
     const optionalTerms = [];
     let advantageDelta = "none";
@@ -118,6 +140,7 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
         bonusTerms.push(...resolved.bonusTerms);
         advantageDelta = resolved.advantageDelta;
         for (const item of partition.automatic) {
+            details.push(_describeRollEffect(item));
             const name = item.kind === "builtin" ? _getShortEffectName(item.key, item.label) : item.label;
             _pushUniqueChip(autoChips, seenAuto, {
                 text: _formatPreviewAutoText(name, item.bonus, item.advantage),
@@ -128,11 +151,13 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
         const exhaustion = Number(state?.exhaustion ?? 0) || 0;
         if (exhaustion > 0 && resolved.appliedLabels.includes(`Exhaustion (${exhaustion})`)) {
             if (settings["effects-exhaustion-2024"]) {
+                details.push(`-${exhaustion * 2} from Exhaustion`);
                 _pushUniqueChip(autoChips, seenAuto, {
                     text: `-${exhaustion * 2} Exh`,
                     tone: "debuff"
                 });
             } else if (settings["effects-exhaustion-2014"]) {
+                details.push("Disadvantage from Exhaustion");
                 _pushUniqueChip(autoChips, seenAuto, {
                     text: "Disadv Exh",
                     tone: "debuff"
@@ -145,16 +170,26 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
             const condDef = CONDITION_ROLL_EFFECTS[condName];
             if (!condDef) continue;
             if (resolved.advantageSources.includes(condName)) {
+                details.push("Advantage from " + condName);
                 _pushUniqueChip(autoChips, seenAuto, {
                     text: `Adv ${condName}`,
                     tone: condDef.tone || "condition"
                 });
             } else if (resolved.disadvantageSources.includes(condName)) {
+                details.push("Disadvantage from " + condName);
                 _pushUniqueChip(autoChips, seenAuto, {
                     text: `Disadv ${condName}`,
                     tone: condDef.tone || "condition"
                 });
             }
+        }
+
+        for (const [label, items] of [
+            ["Before rolling", partition.beforePrompt.filter(item => !item.canDecideAfter)],
+            ["Before or after rolling", partition.beforePrompt.filter(item => item.canDecideAfter)],
+            ["After rolling", partition.afterReminder]
+        ]) {
+            if (items.length) optionalDetails.push(label, ...items.map(_describeRollEffect));
         }
 
         for (const item of partition.beforePrompt) {
@@ -186,6 +221,8 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
         const dmgResult = resolveDamageRollEffects(attackContext, settings);
         for (const dmg of dmgResult.damages) {
             bonusTerms.push(dmg.formula);
+            const kind = dmg.type && dmg.type !== dmg.label && dmg.type !== "Custom" ? dmg.type + " " : "";
+            details.push(`${dmg.formula} ${kind}damage from ${dmg.label}`);
             const shortDmgName = dmg.label === "Crusader's Mantle" ? "Mantle" : dmg.label;
             const tone = dmg.formula.startsWith("-") ? "debuff" : "buff";
             _pushUniqueChip(autoChips, seenAuto, {
@@ -197,19 +234,8 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
 
     const allChips = [...autoChips, ...promptChips, ...afterChips];
     const hasHints = allChips.length > 0;
-    const tooltipText = allChips.map(c => c.text).join(" \u00B7 ");
-
-    const sidebarParts = [];
-    if (autoChips.length > 0) {
-        sidebarParts.push(`Applies: ${autoChips.map(c => c.text).join(", ")}`);
-    }
-    if (promptChips.length > 0) {
-        sidebarParts.push(`Ask before: ${promptChips.map(c => c.text).join(", ")}`);
-    }
-    if (afterChips.length > 0) {
-        sidebarParts.push(`After roll: ${afterChips.map(c => c.text).join(", ")}`);
-    }
-    const sidebarText = sidebarParts.join(" | ");
+    if (advantageDelta === "cancel") details.unshift("Advantage and disadvantage cancel");
+    const tooltipText = details.concat(optionalDetails).join("\n");
 
     return {
         hasHints,
@@ -219,8 +245,7 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
         autoChips,
         promptChips,
         afterChips,
-        tooltipText,
-        sidebarText
+        tooltipText
     };
 }
 
@@ -242,10 +267,10 @@ function getTargetedSheetHints(settings = {}, state = {}) {
         const { scopes, ability, skill } = rule;
         if (!scopes) return;
         const badges = [];
-        if (bonus) badges.push({ text: bonus, tone, kind: "bonus", title: label + ": " + bonus });
+        if (bonus) badges.push({ text: bonus, tone, kind: "bonus", title: bonus + " from " + label });
         if (advantage && advantage !== "none") {
             const adv = advantage === "advantage";
-            badges.push({ text: adv ? "A" : "D", tone, kind: adv ? "adv" : "disadv", title: label + ": " + advantage });
+            badges.push({ text: adv ? "A" : "D", tone, kind: adv ? "adv" : "disadv", title: (adv ? "Advantage" : "Disadvantage") + " from " + label });
         }
         if (!badges.length) return;
         if (scopes.includes("save") && ability) (specificSaves[ability] ??= []).push(...badges);
@@ -535,21 +560,21 @@ function _updateSidebarPreview(char, settings, state) {
             const ctx = anchor ? _resolveSidebarPreviewContext(pane, paneClass, char) : null;
             const preview = ctx ? getRollEffectsPreview(ctx, settings, state, { keyModifiers }) : null;
 
-            if (!anchor || !preview || !preview.hasHints || !preview.sidebarText) {
+            if (!anchor || !preview || !preview.hasHints || !preview.tooltipText) {
                 if (existing) {
                     existing.remove();
                 }
                 continue;
             }
 
-            if (existing && existing.getAttribute("data-b20-preview-sig") === preview.sidebarText) {
+            if (existing && existing.getAttribute("data-b20-preview-sig") === preview.tooltipText) {
                 activePreviews.add(existing);
                 continue;
             }
 
             const previewEl = existing || E.div({ class: "b20-effects-sidebar-preview" });
-            previewEl.textContent = preview.sidebarText;
-            previewEl.setAttribute("data-b20-preview-sig", preview.sidebarText);
+            previewEl.textContent = preview.tooltipText;
+            previewEl.setAttribute("data-b20-preview-sig", preview.tooltipText);
             if (!existing) {
                 const header = anchor.closest(".ct-sidebar__header");
                 if (header && header !== pane && typeof pane.contains === "function" && pane.contains(header)) {
@@ -578,6 +603,7 @@ function _showSheetModifier(element, context, settings, state, signature) {
     const cacheKey = signature + JSON.stringify(context) + base;
     const previous = sheetModifierCache.get(target);
     if (previous?.key === cacheKey) return previous.valid;
+    if (previous) rollEffectTooltip.invalidate(target);
 
     const match = base.match(context.rollDamage ? /^(?:(\d*d\d+)([+-]\d+)?|([+-]?\d+))$/i : /^([+-]?\d+)$/);
     const originalTitle = previous ? previous.title : target.getAttribute("title");
@@ -607,13 +633,18 @@ function _showSheetModifier(element, context, settings, state, signature) {
         target.setAttribute("data-b20-value", value);
         target.setAttribute("data-b20-tone", delta > 0 ? "buff" : "debuff");
     }
+    const diceTerms = dice.map(term => term.replace(/^([+-])/, "$1 "));
     if (preview.advantageDelta === "advantage") dice.push("ADV");
     if (preview.advantageDelta === "disadvantage") dice.push("DIS");
     dice.push(...preview.optionalTerms);
     if (dice.length) target.setAttribute("data-b20-extra", dice.join(" "));
-    const detail = [`Base ${base}`, preview.tooltipText, `Effective ${delta ? value : base}`].join(" · ");
-    target.setAttribute("data-b20-breakdown", detail);
-    target.setAttribute("title", detail);
+    const heading = _effectRollHeading(context);
+    const formula = [value, ...diceTerms].join(" ");
+    const lines = [heading + " · " + formula];
+    if (delta || diceTerms.length) lines.push(base + (context.rollDamage ? " base damage" : " character modifier"));
+    lines.push(preview.tooltipText);
+    target.removeAttribute("title");
+    target.setAttribute("data-b20-breakdown", lines.join("\n"));
     return true;
 }
 
@@ -622,6 +653,8 @@ function updateSheetRollEffectHints(char) {
         !char.getGlobalSetting("roll-effects-enabled", false)) return;
     const settings = _getEffectsCharSettings(char);
     const state = _getEffectsCharState(char);
+    rollEffectTooltip.listen(true);
+    rollEffectTooltip.position();
     const hints = getTargetedSheetHints(settings, state);
     const signature = _computeEffectsUiSignature(char);
     const display = (el, ctx) => _showSheetModifier(el, ctx, settings, state, signature);

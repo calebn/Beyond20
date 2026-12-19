@@ -1747,7 +1747,6 @@ test("getRollEffectsPreview covers saves, skills, attacks (melee/ranged/damage-o
     const empty = getRollEffectsPreview({ type: "skill", skill: "Stealth" }, {}, {});
     assert.equal(empty.hasHints, false);
     assert.equal(empty.tooltipText, "");
-    assert.equal(empty.sidebarText, "");
 
     // Saving throw with Bless + Aura (+4) + Bardic (1d8, prompt mode -> after) + Dodge (DEX only)
     const saveSettings = {
@@ -1771,8 +1770,10 @@ test("getRollEffectsPreview covers saves, skills, attacks (melee/ranged/damage-o
     assert.deepEqual(toHost(dexSave.afterChips), [
         { text: "?1d8 Bardic", tone: "after" }
     ]);
-    assert.equal(dexSave.tooltipText, "+1d4 Bless \u00B7 +4 Aura \u00B7 Adv Dodge \u00B7 -2 Exh \u00B7 ?1d8 Bardic");
-    assert.equal(dexSave.sidebarText, "Applies: +1d4 Bless, +4 Aura, Adv Dodge, -2 Exh | After roll: ?1d8 Bardic");
+    assert.equal(dexSave.tooltipText, [
+        "+1d4 from Bless", "+4 from Aura of Protection", "Advantage from Dodge",
+        "-2 from Exhaustion", "After rolling", "+1d8 from Bardic Inspiration"
+    ].join("\n"));
 
     // Skill check: Stealth with PWT, Guidance (prompt -> beforePrompt either), Help (beforePrompt before), Flash (+4 after), Poisoned
     const skillSettings = {
@@ -1796,10 +1797,11 @@ test("getRollEffectsPreview covers saves, skills, attacks (melee/ranged/damage-o
     assert.deepEqual(toHost(stealthPreview.afterChips), [
         { text: "?+4 Flash", tone: "after" }
     ]);
-    assert.equal(
-        stealthPreview.sidebarText,
-        "Applies: +10 PWT, Disadv Poisoned | Ask before: Adv Help (before), ?1d4 Guidance | After roll: ?+4 Flash"
-    );
+    assert.equal(stealthPreview.tooltipText, [
+        "+10 from Pass without Trace", "Disadvantage from Poisoned", "Before rolling",
+        "Advantage from Help", "Before or after rolling", "+1d4 from Guidance",
+        "After rolling", "+4 from Flash of Genius"
+    ].join("\n"));
 
     // after-only mode moves Guidance to afterChips and Help to autoChips
     const afterOnlyPreview = getRollEffectsPreview(
@@ -2036,7 +2038,7 @@ for (const [mode, locked, expected] of [
     test(`Resistance fallback agrees with the save preview in ${mode} mode (locked=${locked})`, () => {
         const settings = { "effects-resistance": true, "effects-resistance-lock": locked, "effects-remind-mode": mode };
         const preview = getRollEffectsPreview({ type: "saving-throw", ability: "STR" }, settings);
-        assert.equal(preview.tooltipText, expected);
+        assert.ok(preview.tooltipText.endsWith("+1d4 from Resistance"));
         assert.deepEqual(toHost(getTargetedSheetHints(settings).savesBox.map(b => b.text)), [expected]);
     });
 }

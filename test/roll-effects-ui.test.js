@@ -1309,17 +1309,14 @@ test("Alt+E toggles popover and focuses search while ignoring inputs, contentedi
     assert.equal(popover.style.display, "none");
 });
 
-test("Quick-Roll hover tooltip keeps original box geometry, positions hint above/below by direction, clamps to viewport, and cleans up on removeRollButtons", () => {
+test("Quick rolls keep their geometry and share the accessible effects tooltip", () => {
     const fs = require("node:fs");
     const path = require("node:path");
     const cssText = fs.readFileSync(path.join(__dirname, "..", "src", "extension", "beyond20.css"), "utf8");
-    const hintRuleMatch = cssText.match(/\.beyond20-quick-roll-effects-hint\s*\{([^}]+)\}/);
-    assert.ok(hintRuleMatch, "beyond20.css must define .beyond20-quick-roll-effects-hint");
-    assert.match(hintRuleMatch[1], /position:\s*absolute/);
-    assert.match(hintRuleMatch[1], /pointer-events:\s*none/);
-    assert.match(hintRuleMatch[1], /white-space:\s*normal/);
-    assert.match(hintRuleMatch[1], /max-width:.*80vw/);
-    assert.match(hintRuleMatch[1], /z-index:\s*10001/);
+    const hintRuleMatch = cssText.match(/\.b20-roll-tooltip\s*\{([^}]+)\}/);
+    assert.match(hintRuleMatch[1], /position:\s*fixed/);
+    assert.doesNotMatch(hintRuleMatch[1], /pointer-events:\s*none/);
+    assert.match(hintRuleMatch[1], /flex-direction:\s*column/);
     assert.equal(/\.b20-effects-chips\s*\{/.test(cssText), false, "dead .b20-effects-chips CSS must be removed");
     assert.equal(/\.b20-effects-chip--more\s*\{/.test(cssText), false, "dead .b20-effects-chip--more CSS must be removed");
 
@@ -1433,61 +1430,23 @@ test("Quick-Roll hover tooltip keeps original box geometry, positions hint above
     const tooltip = getQuickRollTooltip();
     assert.match(tooltip[0].style.background, /50% center no-repeat transparent/);
     assert.equal(tooltip[0].style["background-size"], "contain");
-    const hintNode = tooltip.find(".beyond20-quick-roll-effects-hint")[0];
-    assert.ok(hintNode);
-    assert.equal(hintNode.style.display, "none");
-
+    const controller = env.get("rollEffectTooltip");
+    controller.listen(true);
     const targetEl = dom.document.createElement("div");
     dom.body.append(targetEl);
-
-    // Direction "up": hint sits ABOVE d20 bubble, centered, tooltip stays at original 42x42 box position
-    hintNode.getBoundingClientRect = () => ({ left: 140, right: 300, top: 120, bottom: 140, width: 160, height: 20 });
     const xssPayload = `<img src=x onerror=alert(1)> +1d4 Bless`;
     activateTooltipListeners(wrap(targetEl), "up", tooltip, () => {}, () => xssPayload);
     targetEl.dispatchEvent({ type: "mouseenter" });
-
-    assert.equal(hintNode.style.display, "block");
-    assert.equal(hintNode.textContent, xssPayload);
-    const previewNode = hintNode.childNodes[0];
-    targetEl.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.childNodes[0], previewNode, "Repeated hover must not trigger another childList mutation");
-    assert.equal(hintNode.querySelectorAll("img").length, 0);
-    assert.equal(hintNode.style.bottom, "calc(100% + 6px)");
-    assert.equal(hintNode.style.top, "auto");
-    assert.equal(hintNode.style.left, "50%");
-    assert.equal(hintNode.style.transform, "translateX(-50%)");
-    // Original 42x42 box geometry: left = 200 + 42/2 - 42/2 = 200, top = 200 - 42 - 5 = 153
     assert.equal(tooltip[0].style.left, 200);
     assert.equal(tooltip[0].style.top, 153);
-
-    // Direction "left" near left viewport edge: hint sits BELOW bubble and clamps right to keep left >= 4
-    const leftEdgeEl = dom.document.createElement("div");
-    dom.body.append(leftEdgeEl);
-    hintNode.getBoundingClientRect = () => ({ left: -36, right: 164, top: 248, bottom: 268, width: 200, height: 20 });
-    activateTooltipListeners(wrap(leftEdgeEl), "left", tooltip, () => {}, () => "+1d4 Bless · +1d4 Enlarge dmg");
-    leftEdgeEl.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.textContent, "+1d4 Bless · +1d4 Enlarge dmg");
-    assert.equal(hintNode.style.top, "calc(100% + 6px)");
-    assert.equal(hintNode.style.bottom, "auto");
-    assert.equal(hintNode.style.transform, "translateX(calc(-50% + 40px))");
-
-    // Direction "right" near right viewport edge (vw = 800): clamps left to keep right <= 796
-    const rightEdgeEl = dom.document.createElement("div");
-    dom.body.append(rightEdgeEl);
-    hintNode.getBoundingClientRect = () => ({ left: 660, right: 860, top: 248, bottom: 268, width: 200, height: 20 });
-    activateTooltipListeners(wrap(rightEdgeEl), "right", tooltip, () => {}, () => "+1d4 Bless · +1d4 Enlarge dmg");
-    rightEdgeEl.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.style.top, "calc(100% + 6px)");
-    assert.equal(hintNode.style.bottom, "auto");
-    assert.equal(hintNode.style.transform, "translateX(calc(-50% - 64px))");
-
-    // Calling without previewBuilder hides hint
-    const plainEl = dom.document.createElement("div");
-    dom.body.append(plainEl);
-    activateTooltipListeners(wrap(plainEl), "up", tooltip, () => {});
-    plainEl.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.style.display, "none");
-    assert.equal(hintNode.textContent, "");
+    dom.document.dispatchEvent({ type: "focusin", target: targetEl });
+    const hint = dom.body.querySelector('[role="tooltip"]');
+    assert.equal(hint.textContent, xssPayload);
+    assert.equal(hint.querySelectorAll("img").length, 0);
+    dom.document.dispatchEvent({ type: "focusin", target: targetEl });
+    assert.equal(dom.body.querySelector('[role="tooltip"]'), hint);
+    controller.listen(false);
+    assert.equal(dom.body.querySelector('[role="tooltip"]'), null);
 
     // removeRollButtons cleans up .b20-effects-sidebar-preview
     const pane = dom.document.createElement("div");
@@ -1652,12 +1611,12 @@ test("side-panel .b20-effects-sidebar-preview renders below .ct-beyond20-roll an
     const previewEl = skillPane.querySelector(".b20-effects-sidebar-preview");
     assert.ok(previewEl);
     assert.equal(skillPane.childNodes[skillPane.childNodes.indexOf(rollBtn) + 1], previewEl);
-    assert.equal(previewEl.textContent, "Applies: +10 PWT | After roll: ?1d8 Bardic");
+    assert.equal(previewEl.textContent, "+10 from Pass without Trace\nAfter rolling\n+1d8 from Bardic Inspiration");
 
     // Live update when Bless (save/atk only -> no change) vs Guidance (check -> updates preview!) toggles
     charSettings["effects-guidance"] = true;
     updateRollEffectsBar(char);
-    assert.equal(previewEl.textContent, "Applies: +10 PWT | Ask before: ?1d4 Guidance | After roll: ?1d8 Bardic");
+    assert.equal(previewEl.textContent, "+10 from Pass without Trace\nBefore or after rolling\n+1d4 from Guidance\nAfter rolling\n+1d8 from Bardic Inspiration");
 
     // Turning all matching effects off removes preview bar
     charSettings["effects-pass-without-trace"] = false;
@@ -1838,11 +1797,11 @@ test("_updateSidebarPreview deduplicates multi-class panes (0 infinite loop writ
     assert.equal(wandPane.querySelector(".b20-effects-sidebar-preview")?.textContent || null, null);
     assert.equal(
         swordPane.querySelector(".b20-effects-sidebar-preview").textContent,
-        "Applies: +1d4 Bless, +1d4 Enlarge dmg, +1d4 Mantle dmg"
+        "+1d4 from Bless\n+1d4 damage from Enlarge\n+1d4 Radiant damage from Crusader's Mantle"
     );
     assert.equal(
         axePane.querySelector(".b20-effects-sidebar-preview").textContent,
-        "Applies: +1d4 Bless, +1d4 Enlarge dmg, +1d4 Mantle dmg"
+        "+1d4 from Bless\n+1d4 damage from Enlarge\n+1d4 Radiant damage from Crusader's Mantle"
     );
 });
 
@@ -2131,35 +2090,20 @@ test("character.js markPane strips stale SPECIAL_PANES classes and activateQuick
 
     env.get("activateQuickRolls")();
     const tooltip = env.get("getQuickRollTooltip")();
-    const hintNode = tooltip.find(".beyond20-quick-roll-effects-hint")[0];
-
-    // Save/utility/healing spells & save action produce NO false previews
+    const preview = target => {
+        dom.document.dispatchEvent({ type: "focusin", target });
+        return dom.body.querySelector('[role="tooltip"]')?.textContent || "";
+    };
+    env.get("rollEffectTooltip").listen(true);
     for (const el of [fireball.trigger, shield.trigger, cureWounds.trigger, breathWeapon.trigger]) {
-        el.dispatchEvent({ type: "mouseenter" });
-        assert.equal(hintNode.style.display, "none");
-        assert.equal(hintNode.textContent, "");
+        assert.equal(preview(el), "");
     }
-
-    // Spell attack (Fire Bolt) previews Bless ONLY (not Enlarge/Mantle)
-    fireBolt.trigger.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.style.display, "block");
-    assert.equal(hintNode.textContent, "+1d4 Bless");
-
-    // Melee weapon (Longsword) previews Bless + Enlarge dmg + Mantle dmg on attack hover, and Enlarge + Mantle on damage hover
-    longsword.trigger.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.textContent, "+1d4 Bless · +1d4 Enlarge dmg · +1d4 Mantle dmg");
-    longsword.dmgTrigger.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.textContent, "+1d4 Enlarge dmg · +1d4 Mantle dmg");
-
-    // Custom STR Intimidation previews Adv Enlarge (because .ct-skills__col--stat is STR)
-    intimMod.dispatchEvent({ type: "mouseenter" });
-    assert.equal(hintNode.style.display, "block");
-    assert.equal(hintNode.textContent, "Adv Enlarge");
-
-    // Held option-effects-guidance key_modifier previews on skill hover
+    assert.equal(preview(fireBolt.trigger), "+1d4 from Bless");
+    assert.equal(preview(longsword.trigger), "+1d4 from Bless\n+1d4 damage from Enlarge\n+1d4 Radiant damage from Crusader's Mantle");
+    assert.equal(preview(longsword.dmgTrigger), "+1d4 damage from Enlarge\n+1d4 Radiant damage from Crusader's Mantle");
+    assert.equal(preview(intimMod), "Advantage from Enlarge");
     keyModifiers["option-effects-guidance"] = true;
-    intimMod.dispatchEvent({ type: "mouseenter" });
-    assert.ok(hintNode.textContent.includes("Guidance"));
+    assert.ok(preview(intimMod).includes("Guidance"));
 });
 
 test("live DDB placement: .ct-saving-throws-box__info, single attacks-row deduplication, .ct-sidebar__header preview, top Conditions drawer, and light/dark popover class", () => {
@@ -2381,9 +2325,7 @@ test("reuses DDB native button classes, renders inline SVG icons without emoji, 
     const fs = require("node:fs");
     const path = require("node:path");
     const cssText = fs.readFileSync(path.join(__dirname, "..", "src", "extension", "beyond20.css"), "utf8");
-    const hintCss = cssText.match(/\.beyond20-quick-roll-effects-hint\s*\{([^}]+)\}/)[1];
-    assert.match(hintCss, /background:\s*rgba\(20,\s*22,\s*28,\s*0\.96\)/);
-    assert.equal(/--theme-background-solid/.test(hintCss), false);
+    assert.ok(cssText.includes(".b20-roll-tooltip--dark"));
     const triggerCss = cssText.match(/\.b20-effects-trigger\s*\{([^}]+)\}/)[1];
     assert.equal(/(?:^|[;\s])(height|padding|font-family|font-size):/.test(triggerCss), false);
     assert.match(triggerCss, /color:\s*inherit/);
@@ -2586,7 +2528,11 @@ test("sheet modifiers stay separate from roll inputs across stacking, rerenders 
     assert.equal(save.textContent, "+1");
     assert.equal(save.getAttribute("data-b20-value"), "+6");
     assert.equal(save.getAttribute("data-b20-extra"), "+1d4 ADV");
-    assert.match(save.getAttribute("title"), /Base \+1.*Aura.*Cover.*Effective \+6/);
+    assert.equal(save.getAttribute("title") ?? null, null);
+    assert.equal(save.getAttribute("data-b20-breakdown"), [
+        "Dexterity save · +6 + 1d4", "+1 character modifier", "+1d4 from Bless",
+        "+3 from Aura of Protection", "+2 from Half Cover", "Advantage from Dodge"
+    ].join("\n"));
     const inject = env.get("injectRollEffectsBar");
     inject(char);
     const enabledSettings = char.getGlobalSetting;
@@ -2668,4 +2614,61 @@ test("Bardic quick roll reserves the die until success and releases it on failur
     env.context.dndbeyondDiceRoller.handleRollRequest = async () => {};
     await quickRoll(char);
     assert.equal(charSettings["effects-bardic-inspiration"], false);
+});
+
+test("the effect tooltip is keyboard accessible and preserves native descriptions", () => {
+    const { env, dom } = createUiEnv();
+    const control = dom.document.createElement("button");
+    control.textContent = "+5";
+    control.setAttribute("aria-describedby", "native");
+    control.setAttribute("title", "Strength");
+    dom.body.append(control);
+    const display = env.get("_showSheetModifier");
+    const ctx = { type: "saving-throw", ability: "STR" };
+    const tooltip = env.get("rollEffectTooltip");
+    tooltip.listen(true);
+    display(control, ctx, { "effects-bless": true, "effects-bane": true }, {}, "stack");
+    control.dispatchEvent({ type: "focusin" });
+    const tip = dom.body.querySelector('[role="tooltip"]');
+    assert.equal(tip.textContent, "Strength save · +5 + 1d4 - 1d4\n+5 character modifier\n+1d4 from Bless\n-1d4 from Bane");
+    assert.equal(control.textContent, "+5");
+    assert.equal(control.getAttribute("aria-describedby"), "native b20-roll-effect-tooltip");
+    assert.equal(control.getAttribute("title") ?? null, null);
+    control.dispatchEvent({ type: "keydown", key: "Escape" });
+    assert.equal(control.getAttribute("aria-describedby"), "native");
+    assert.equal(dom.body.querySelector('[role="tooltip"]'), null);
+    control.dispatchEvent({ type: "focusin" });
+    display(control, ctx, {}, {}, "clear");
+    assert.equal(dom.body.querySelector('[role="tooltip"]'), null);
+    assert.equal(control.getAttribute("title"), "Strength");
+    assert.equal(control.getAttribute("aria-describedby"), "native");
+});
+
+test("hover waits, permits moving onto the tooltip and cancels stale previews", () => {
+    const { env, dom } = createUiEnv();
+    const timers = new Map();
+    env.context.setTimeout = (fn, delay) => { timers.set(delay, fn); return delay; };
+    env.context.clearTimeout = delay => timers.delete(delay);
+    const controller = env.get("rollEffectTooltip");
+    controller.listen(true);
+    const button = dom.document.createElement("button");
+    button.setAttribute("data-b20-breakdown", "Disadvantage from Reduce");
+    button._rect = { left: 1250, top: 750, right: 1270, bottom: 780, width: 20, height: 30 };
+    dom.body.append(button);
+    button.dispatchEvent({ type: "mouseover" });
+    assert.equal(dom.body.querySelector('[role="tooltip"]'), null);
+    timers.get(400)();
+    const tip = dom.body.querySelector('[role="tooltip"]');
+    assert.equal(tip.style.left, "1192px");
+    assert.equal(tip.style.top, "714px");
+    button.dispatchEvent({ type: "mouseout", relatedTarget: tip });
+    tip.dispatchEvent({ type: "mouseenter" });
+    assert.equal(timers.size, 0);
+    tip.dispatchEvent({ type: "mouseleave" });
+    timers.get(180)();
+    assert.equal(dom.body.querySelector('[role="tooltip"]'), null);
+    button.dispatchEvent({ type: "mouseover" });
+    controller.listen(false);
+    assert.equal(timers.size, 0);
+    assert.equal(button.getAttribute("aria-describedby") ?? null, null);
 });

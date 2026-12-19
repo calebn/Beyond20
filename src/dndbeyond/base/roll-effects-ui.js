@@ -1436,10 +1436,7 @@ function removeRollEffectsUI() {
         }
         for (const key of ["value", "tone", "extra", "breakdown"]) node.removeAttribute("data-b20-" + key);
     }
-    for (const hint of document.querySelectorAll(".beyond20-quick-roll-effects-hint")) {
-        hint.style.display = "none";
-        hint.textContent = "";
-    }
+    rollEffectTooltip.listen(false);
 }
 
 function injectRollEffectsBar(char) {
