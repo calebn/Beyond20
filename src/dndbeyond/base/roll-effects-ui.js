@@ -582,6 +582,22 @@ function _toggleSearchResult(char, item) {
     }
 }
 
+function _buildEffectSelect(char, settings, key, extraClass = "", abbreviate = false) {
+    const definition = character_settings[key];
+    const selected = settings[key] ?? definition.default;
+    const select = E.select({
+        class: ("b20-effects-select " + extraClass).trim(),
+        "data-setting-key": key
+    });
+    for (const [value, label] of Object.entries(definition.choices)) {
+        const option = E.option({ value }, abbreviate ? value : label);
+        option.selected = value === selected;
+        select.append(option);
+    }
+    select.addEventListener("change", () => _applyEffectsPatch(char, { [key]: select.value }));
+    return select;
+}
+
 function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
     const { promotedItem = null, pinnedSet = new Set(), isTopMatch = false } = options;
     const row = E.div({
@@ -589,20 +605,9 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
     });
 
     if (entry.type === "combobox") {
-        const currentVal = settings[entry.key] || entry.default;
         const label = E.span({ class: "b20-effects-row-name" }, entry.name);
         const controls = E.div({ class: "b20-effects-row-controls" });
-        const select = E.select({
-            class: "b20-effects-select",
-            "data-setting-key": entry.key
-        });
-        for (const [val, text] of Object.entries(entry.choices || {})) {
-            const opt = E.option({ value: val, ...(val === currentVal ? { selected: true } : {}) }, text);
-            select.append(opt);
-        }
-        select.addEventListener("change", () => {
-            _applyEffectsPatch(char, { [entry.key]: select.value });
-        });
+        const select = _buildEffectSelect(char, settings, entry.key);
         _appendPromotedBadges(controls, promotedItem, isTopMatch);
         controls.append(select);
         if (!entry.isRulePreference) {
@@ -642,64 +647,8 @@ function _buildEffectRow(entry, char, settings, version = 2014, options = {}) {
     const controls = E.div({ class: "b20-effects-row-controls" });
     _appendPromotedBadges(controls, promotedItem, isTopMatch);
 
-    if (entry.dieSettingKey) {
-        const dieVal = settings[entry.dieSettingKey] || entry.dieDefault;
-        const dieSelect = E.select({
-            class: "b20-effects-select b20-effects-select--compact",
-            "data-setting-key": entry.dieSettingKey
-        });
-        for (const [val, text] of Object.entries(entry.dieChoices || {})) {
-            dieSelect.append(E.option({ value: val, ...(val === dieVal ? { selected: true } : {}) }, text));
-        }
-        dieSelect.addEventListener("change", () => {
-            _applyEffectsPatch(char, { [entry.dieSettingKey]: dieSelect.value });
-        });
-        controls.append(dieSelect);
-    }
-
-    if (entry.bonusSettingKey) {
-        const bonusVal = settings[entry.bonusSettingKey] || entry.bonusDefault;
-        const bonusSelect = E.select({
-            class: "b20-effects-select b20-effects-select--compact",
-            "data-setting-key": entry.bonusSettingKey
-        });
-        for (const [val, text] of Object.entries(entry.bonusChoices || {})) {
-            bonusSelect.append(E.option({ value: val, ...(val === bonusVal ? { selected: true } : {}) }, text));
-        }
-        bonusSelect.addEventListener("change", () => {
-            _applyEffectsPatch(char, { [entry.bonusSettingKey]: bonusSelect.value });
-        });
-        controls.append(bonusSelect);
-    }
-
-    if (entry.signSettingKey) {
-        const signVal = settings[entry.signSettingKey] || entry.signDefault;
-        const signSelect = E.select({
-            class: "b20-effects-select b20-effects-select--compact",
-            "data-setting-key": entry.signSettingKey
-        });
-        for (const [val, text] of Object.entries(entry.signChoices || {})) {
-            signSelect.append(E.option({ value: val, ...(val === signVal ? { selected: true } : {}) }, text));
-        }
-        signSelect.addEventListener("change", () => {
-            _applyEffectsPatch(char, { [entry.signSettingKey]: signSelect.value });
-        });
-        controls.append(signSelect);
-    }
-
-    if (entry.statSettingKey) {
-        const statVal = settings[entry.statSettingKey] || entry.statDefault;
-        const statSelect = E.select({
-            class: "b20-effects-select b20-effects-select--compact",
-            "data-setting-key": entry.statSettingKey
-        });
-        for (const abbr of ROLL_EFFECT_ABILITIES) {
-            statSelect.append(E.option({ value: abbr, ...(abbr === statVal ? { selected: true } : {}) }, abbr));
-        }
-        statSelect.addEventListener("change", () => {
-            _applyEffectsPatch(char, { [entry.statSettingKey]: statSelect.value });
-        });
-        controls.append(statSelect);
+    for (const key of [entry.dieSettingKey, entry.bonusSettingKey, entry.signSettingKey, entry.statSettingKey]) {
+        if (key) controls.append(_buildEffectSelect(char, settings, key, "b20-effects-select--compact", key === entry.statSettingKey));
     }
 
     if (entry.quickRoll) {
@@ -1138,17 +1087,7 @@ function _renderFilteredEffects(body, popover, ctx, trimmedQuery) {
 
 function _renderReminderMode(body, { char, settings }) {
     const mode = character_settings["effects-remind-mode"];
-    const remindVal = settings["effects-remind-mode"] || mode.default;
-    const remindSelect = E.select({
-        class: "b20-effects-select b20-effects-remind-select",
-        "data-setting-key": "effects-remind-mode"
-    });
-    for (const [value, label] of Object.entries(mode.choices)) {
-        remindSelect.append(E.option({ value, ...(value === remindVal ? { selected: true } : {}) }, label));
-    }
-    remindSelect.addEventListener("change", () => {
-        _applyEffectsPatch(char, { "effects-remind-mode": remindSelect.value });
-    });
+    const remindSelect = _buildEffectSelect(char, settings, "effects-remind-mode", "b20-effects-remind-select");
     const remindBar = E.div({ class: "b20-effects-remind-bar" },
         E.span({
             class: "b20-effects-remind-label",
