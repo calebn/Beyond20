@@ -6,7 +6,7 @@ const rename = require("gulp-rename");
 const ROLL_RENDERER_DEPS = [
     "src/common/utils.js",
     "libs/FileSaver.min.js",
-    "src/common/roll-effects.js",
+    "src/common/roll-effects-registry.js",
     "src/common/settings.js",
     "src/common/constants.js",
     "src/discord/discord.js",
@@ -17,6 +17,7 @@ const ROLL_RENDERER_DEPS = [
 
 const DNDBEYOND_PAGE_DEPS = [
     ...ROLL_RENDERER_DEPS,
+    "src/common/roll-effects.js",
     "src/dndbeyond/base/digital-dice.js",
     "src/dndbeyond/base/dice.js",
     "src/dndbeyond/base/base.js",
@@ -28,6 +29,7 @@ const DNDBEYOND_PAGE_DEPS = [
 
 const DNDBEYOND_CHARACTER_PAGE_DEPS = [
     ...ROLL_RENDERER_DEPS,
+    "src/common/roll-effects.js",
     "src/dndbeyond/base/digital-dice-new.js",
     "src/dndbeyond/base/dice.js",
     "src/dndbeyond/base/base.js",
@@ -42,7 +44,7 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
-        "src/common/roll-effects.js",
+        "src/common/roll-effects-registry.js",
         "src/common/settings.js",
         "src/extension/background.js"
     ],
@@ -50,7 +52,7 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
-        "src/common/roll-effects.js",
+        "src/common/roll-effects-registry.js",
         "src/common/settings.js",
         "src/extension/options.js"
     ],
@@ -59,7 +61,7 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
-        "src/common/roll-effects.js",
+        "src/common/roll-effects-registry.js",
         "src/common/settings.js",
         "src/extension/default_popup.js",
         "src/common/sandbox-footer.js"
@@ -68,7 +70,7 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
-        "src/common/roll-effects.js",
+        "src/common/roll-effects-registry.js",
         "src/common/settings.js",
         "src/extension/popup.js"
     ],
@@ -90,7 +92,7 @@ const SRC_FILES = {
     fvtt: [
         "src/common/utils.js",
         "libs/FileSaver.min.js",
-        "src/common/roll-effects.js",
+        "src/common/roll-effects-registry.js",
         "src/common/settings.js",
         "src/common/roll-effects-toast.js",
         "src/fvtt/content-script.js"
@@ -147,6 +149,9 @@ const SRC_FILES = {
         "src/dndbeyond/base/extras.js",
         "src/dndbeyond/base/character.js",
         "src/common/roll-effects-toast.js",
+        "src/dndbeyond/base/roll-effects-search.js",
+        "src/dndbeyond/base/roll-effects-preview.js",
+        "src/dndbeyond/base/roll-effects-reminders.js",
         "src/dndbeyond/base/roll-effects-ui.js",
         "src/dndbeyond/content-scripts/character.js",
     ],

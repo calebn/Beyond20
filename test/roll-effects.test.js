@@ -1,4 +1,5 @@
 "use strict";
+const effectScripts = require("./helpers/effect-scripts.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts, forceDice } = require("./helpers/load.js");
@@ -17,7 +18,7 @@ function createEffectsEnv() {
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            ...effectScripts,
             "src/common/settings.js",
             "src/dndbeyond/base/utils.js"
         ],
@@ -617,7 +618,7 @@ test("mergeCharacterSettings handles null _settings and Wild Shape consumes one-
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            ...effectScripts,
             "src/common/settings.js",
             "src/dndbeyond/base/base.js",
             "src/dndbeyond/base/character.js"
@@ -1659,7 +1660,7 @@ test("loadSettings loads default character_settings including effects-pinned and
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            "src/common/roll-effects-registry.js",
             "src/common/settings.js"
         ],
         {

@@ -12,7 +12,7 @@ function createRoll20Chat() {
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            "src/common/roll-effects-registry.js",
             "src/common/settings.js",
             "src/roll20/content-script.js"
         ],

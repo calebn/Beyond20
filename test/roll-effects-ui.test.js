@@ -1,4 +1,5 @@
 "use strict";
+const effectScripts = require("./helpers/effect-scripts.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./helpers/load.js");
@@ -362,7 +363,7 @@ function createUiEnv() {
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            ...effectScripts,
             "src/common/settings.js",
             "src/dndbeyond/base/utils.js",
             "src/common/roll-effects-toast.js",
@@ -1660,7 +1661,7 @@ test("Quick-Roll hover tooltip keeps original box geometry, positions hint above
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            ...effectScripts,
             "src/common/settings.js",
             "src/dndbeyond/base/utils.js"
         ],
@@ -2196,7 +2197,7 @@ test("character.js markPane strips stale SPECIAL_PANES classes and activateQuick
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            ...effectScripts,
             "src/common/settings.js",
             "src/dndbeyond/base/base.js",
             "src/dndbeyond/base/character.js",
@@ -2737,7 +2738,7 @@ test("updateRollEffectsBar forwards --theme-color and syncs theme live before si
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            ...effectScripts,
             "src/common/settings.js",
             "src/dndbeyond/base/utils.js",
             "src/common/roll-effects-toast.js",

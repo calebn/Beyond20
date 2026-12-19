@@ -1,4 +1,5 @@
 "use strict";
+const effectScripts = require("./helpers/effect-scripts.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./helpers/load.js");
@@ -569,7 +570,7 @@ function createBackgroundHarness({
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            "src/common/roll-effects-registry.js",
             "src/common/settings.js",
             "src/extension/background.js"
         ],
@@ -826,7 +827,7 @@ test("end-to-end cross-tab flow: DDB -> background -> Roll20 & FVTT -> click in 
             permissions: { onAdded: { addListener: () => {} }, onRemoved: { addListener: () => {} }, getAll: (cb) => cb && cb({ origins: [] }) }
         };
         const env = loadScripts(
-            ["src/common/constants.js", "src/common/utils.js", "src/common/roll-effects.js", "src/common/settings.js", "src/extension/background.js"],
+            ["src/common/constants.js", "src/common/utils.js", "src/common/roll-effects-registry.js", "src/common/settings.js", "src/extension/background.js"],
             { chrome, browser, navigator: { userAgent: "Mozilla/5.0 Chrome/120.0.0.0", platform: "MacIntel" }, setInterval: () => 0, clearInterval: () => {}, setTimeout, clearTimeout }
         );
         const onMessage = env.get("onMessage");
@@ -838,7 +839,7 @@ test("end-to-end cross-tab flow: DDB -> background -> Roll20 & FVTT -> click in 
         [
             "src/common/constants.js",
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            ...effectScripts,
             "src/common/settings.js",
             "src/dndbeyond/base/utils.js",
             "src/common/roll-effects-toast.js",
@@ -875,7 +876,7 @@ test("end-to-end cross-tab flow: DDB -> background -> Roll20 & FVTT -> click in 
     const roll20Env = loadScripts(
         [
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            "src/common/roll-effects-registry.js",
             "src/common/settings.js",
             "src/common/constants.js",
             "src/discord/discord.js",
@@ -911,7 +912,7 @@ test("end-to-end cross-tab flow: DDB -> background -> Roll20 & FVTT -> click in 
     const fvttEnv = loadScripts(
         [
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            "src/common/roll-effects-registry.js",
             "src/common/settings.js",
             "src/common/roll-effects-toast.js",
             "src/fvtt/content-script.js"
@@ -1034,7 +1035,7 @@ test("generic-site/content-script.js renders roll-effects-reminder locally and n
     const env = loadScripts(
         [
             "src/common/utils.js",
-            "src/common/roll-effects.js",
+            "src/common/roll-effects-registry.js",
             "src/common/settings.js",
             "src/common/constants.js",
             "src/discord/discord.js",
