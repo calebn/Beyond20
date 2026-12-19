@@ -1036,6 +1036,20 @@ test("sendRoll integrates pre-roll prompt, post-roll reminder toast, and Remind 
         const h = makeLocal({ "effects-bardic-inspiration": true });
         await h.localEnv.run(`sendRoll(character, "skill", "1d20+4", { skill: "Stealth", ability: "DEX", whisper: WhisperType.HIDE_NAMES })`);
         assert.equal(h.toastCalls[0].rollContext.characterName, "");
+        assert.equal(h.toastCalls[0].rollContext.whisper, WhisperType.HIDE_NAMES);
+    }
+
+    for (const mode of [WhisperType.YES, WhisperType.HIDE_NAMES]) {
+        const h = makeLocal({ "effects-bardic-inspiration": true });
+        h.localEnv.context.key_modifiers.whisper = true;
+        await h.localEnv.run(`sendRoll(character, "skill", "1d20+4", { skill: "Stealth", ability: "DEX" })`);
+        assert.equal(h.toastCalls[0].rollContext.whisper, WhisperType.YES);
+        h.localEnv.context.key_modifiers.whisper = false;
+        h.localEnv.context.key_modifiers.dont_whisper = true;
+        await h.localEnv.run(`sendRoll(character, "custom", "1d6", { _reminderWhisper: ${mode} })`);
+        const followUp = h.sentMessages.at(-1);
+        assert.equal(followUp.whisper, mode);
+        assert.ok(!("_reminderWhisper" in followUp));
     }
 
     // A. Accepting Help applies Advantage & consumes it; skipping Guidance sends clean roll AND passes Guidance + Bardic to post-roll toast unconsumed

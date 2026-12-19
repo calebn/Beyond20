@@ -1028,7 +1028,7 @@ test("Escape ignores open Alertify modals, dismisses popover before toast, and l
 
     // Open both popover and toast
     dom.body.querySelector(".b20-effects-trigger").click();
-    showPostRollEffectsReminder(char, char, { rollLabel: "Perception", rawSettings: charSettings }, [item]);
+    showPostRollEffectsReminder(char, char, { rollLabel: "Perception", whisper: 1, rawSettings: charSettings }, [item]);
     const popover = dom.body.querySelector(".b20-effects-popover");
     assert.equal(popover.style.display, "flex");
     assert.equal(dom.body.querySelectorAll(".b20-effects-toast").length, 1);
@@ -1053,6 +1053,7 @@ test("Escape ignores open Alertify modals, dismisses popover before toast, and l
     assert.equal(sentRolls.length, 1);
     assert.equal(sentRolls[0].fallback, "1d8");
     assert.equal(sentRolls[0].args.modifier, "+1d8");
+    assert.equal(sentRolls[0].args._reminderWhisper, 1);
     assert.equal(charSettings["effects-bardic-inspiration"], true);
 
     // Second Escape dismisses toast when popover is already closed

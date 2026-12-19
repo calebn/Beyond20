@@ -1785,6 +1785,8 @@ function applyActivePostRollEffect(reminderId, itemId) {
     const action = buildPostRollAction(item, { ...rollContext, rawSettings: latestSettings });
 
     const rollArgs = { name: action.rollName, modifier: item.bonus || action.formula };
+    if (rollContext.whisper !== undefined)
+        rollArgs._reminderWhisper = rollContext.whisper;
     if (character && typeof character.type === "function" && character.type() !== "Character" && typeof sendRoll === "function") {
         sendRoll(character, "custom", action.formula, rollArgs);
     } else if (typeof sendRollWithCharacter === "function") {

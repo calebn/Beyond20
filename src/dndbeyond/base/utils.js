@@ -656,6 +656,9 @@ async function sendRoll(character, rollType, fallback, args) {
         req.whisper = WhisperType.HIDE_NAMES;
 
     const rollEffectsEnabled = character.getGlobalSetting("roll-effects-enabled", false);
+    if (req._reminderWhisper === WhisperType.YES || req._reminderWhisper === WhisperType.HIDE_NAMES)
+        req.whisper = req._reminderWhisper;
+    delete req._reminderWhisper;
     const pendingConsumed = req._pendingConsumedEffects || { settings: [], customIds: [] };
     delete req._pendingConsumedEffects;
 
@@ -901,6 +904,7 @@ async function sendRoll(character, rollType, fallback, args) {
             rollType,
             rollLabel,
             rerollFormula,
+            whisper: req.whisper,
             characterName: req.whisper === WhisperType.HIDE_NAMES ? "" : req.character.name,
             version: Number(req.character?.version ?? settingsOwner?._version) || 2014,
             rawSettings: rawStoredSettings
