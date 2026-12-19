@@ -18,7 +18,10 @@ if (!window.__beyond20_mb2_initialized__) {
 
     let lastCharacter = null;
 
-    function normalizeActionName(name) {
+    function normalizeActionName(name, request = {}) {
+        if (request.type === "saving-throw" && request.name && request.modifier != null)
+            return `${request.name} (${request.modifier})`;
+        if (request.type === "death-save") return "Death";
         const s = String(name || "").trim();
         return /^Initiative\b/i.test(s) ? "Initiative" : s;
     }
@@ -380,7 +383,7 @@ if (!window.__beyond20_mb2_initialized__) {
 
             const patched = cloneMessage(base);
             patched.data = patched.data || {};
-            patched.data.action = normalizeActionName(entry.action || patched.data.action);
+            patched.data.action = normalizeActionName(entry.action || patched.data.action, entry.request);
             patched.data.rolls = b20BuildDdbRollsForGameLog(
                 entry.rollData.rolls || [],
                 entry.request || {}

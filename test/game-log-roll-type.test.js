@@ -3,13 +3,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./helpers/load.js");
 
-function gameLogRoll(type, advantage, values) {
+function gameLogRoll(type, advantage, values, name, request = {}) {
     const handlers = {};
     let result;
     const broker = {
         register() {},
         on(event, fn) { handlers[event] = fn; },
-        _mbDispatch(message) { result = message.data.rolls; }
+        _mbDispatch(message) { result = message.data; }
     };
     loadScripts(["src/dndbeyond/page-scripts/message-broker.js"], {
         window: { __beyond20_message_broker__: broker },
@@ -21,12 +21,12 @@ function gameLogRoll(type, advantage, values) {
         total: value + 1
     }));
     const data = { rollId: "test" };
-    handlers.MBPendingRoll({ request: { advantage } });
+    handlers.MBPendingRoll({ name });
     handlers["dice/roll/pending"]({ data });
-    handlers.MBFulfilledRoll({ rolls });
+    handlers.MBFulfilledRoll({ rolls, request: { advantage, ...request } });
     handlers["dice/roll/fulfilled"]({ data });
-    assert.equal(result.length, 1);
-    return result[0];
+    assert.equal(result.rolls.length, 1);
+    return { ...result.rolls[0], action: result.action };
 }
 
 for (const [type, label] of [
@@ -46,3 +46,17 @@ for (const [type, label] of [
         }
     });
 }
+
+test("D&D Beyond supplies the save label once after the ability and modifier", () => {
+    for (const modifier of ["+1", "-2", "+0"]) {
+        const request = { type: "saving-throw", name: "Dexterity", modifier };
+        const title = `Dexterity Save (${modifier})`;
+        for (const mode of [0, 3, 4]) {
+            const roll = gameLogRoll("saving-throw", mode, mode ? [9, 14] : [9], title, request);
+            assert.equal(roll.action, `Dexterity (${modifier})`);
+            assert.equal(roll.rollType, "save");
+        }
+    }
+    assert.equal(gameLogRoll("death-save", 0, [9], "Death Saving Throw", { type: "death-save" }).action, "Death");
+    assert.equal(gameLogRoll("to-hit", 3, [9, 14], "Save the Queen", { type: "attack" }).action, "Save the Queen");
+});
