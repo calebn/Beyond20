@@ -102,15 +102,10 @@ function _applyEffectsPatch(char, patch) {
 
 function _triggerBardicQuickRoll(char) {
     const settings = _getEffectsCharSettings(char);
-    const die = ["1d6", "1d8", "1d10", "1d12"].includes(settings["effects-bardic-inspiration-die"])
-        ? settings["effects-bardic-inspiration-die"]
-        : "1d6";
-    if (typeof sendRollWithCharacter === "function") {
-        sendRollWithCharacter("custom", die, { name: "Bardic Inspiration" });
-    }
-    if (!settings["effects-bardic-inspiration-lock"]) {
-        _applyEffectsPatch(char, { "effects-bardic-inspiration": false });
-    }
+    const entry = ROLL_EFFECT_REGISTRY["effects-bardic-inspiration"];
+    const args = { name: entry.name };
+    if (!settings[entry.lockKey]) args._pendingConsumedEffects = { settings: [entry.key] };
+    return sendRollWithCharacter("custom", getBardicDie(settings), args);
 }
 
 function _positionEffectsPopover(trigger, popover) {

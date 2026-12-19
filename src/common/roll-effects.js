@@ -112,18 +112,8 @@ const ROLL_EFFECT_REGISTRY = {
         tags: ["bardic", "inspiration", "bard", "buff", "1d6", "1d8", "1d10", "1d12", "d6", "d8", "d10", "d12", "attack", "check", "skill", "save", "saving throw", "death save", "initiative", "after", "one-shot"],
         partyClasses: ["bard"],
         selfFeatures: [],
-        getBonus: (s) => {
-            const die = ["1d6", "1d8", "1d10", "1d12"].includes(s?.["effects-bardic-inspiration-die"])
-                ? s["effects-bardic-inspiration-die"]
-                : "1d6";
-            return `+${die}`;
-        },
-        shortLabel: (s) => {
-            const die = ["1d6", "1d8", "1d10", "1d12"].includes(s?.["effects-bardic-inspiration-die"])
-                ? s["effects-bardic-inspiration-die"]
-                : "1d6";
-            return `Bardic ${die}`;
-        }
+        getBonus: settings => "+" + getBardicDie(settings),
+        shortLabel: settings => "Bardic " + getBardicDie(settings)
     },
     "effects-guidance": {
         key: "effects-guidance",
@@ -703,6 +693,12 @@ const CONDITION_ROLL_EFFECTS = {
         selfFeatures: []
     }
 };
+
+function getBardicDie(settings) {
+    const entry = ROLL_EFFECT_REGISTRY["effects-bardic-inspiration"];
+    const die = settings?.[entry.dieSettingKey];
+    return Object.hasOwn(entry.dieChoices, die) ? die : entry.dieDefault;
+}
 
 function normalizeEffectAbility(value) {
     if (typeof value !== "string") return "";

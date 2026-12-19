@@ -2901,3 +2901,26 @@ test("opposing advantage sources leave no advantage badge on an attack", () => {
     assert.equal(attack.getAttribute("data-b20-extra"), "+1d4");
     assert.equal(attack.textContent, "+5");
 });
+
+test("Bardic quick roll reserves the die until success and releases it on failure", async () => {
+    const { env, char, charSettings } = createUiEnv();
+    charSettings["effects-bardic-inspiration"] = true;
+    char.getGlobalSetting = (key, fallback) => ["roll-effects-enabled", "use-digital-dice"].includes(key) || fallback;
+    env.context.DigitalDiceManager.isEnabled = () => true;
+    let fail, count = 0;
+    env.context.dndbeyondDiceRoller.handleRollRequest = () => {
+        count++;
+        return new Promise((resolve, reject) => { fail = reject; });
+    };
+    const quickRoll = env.get("_triggerBardicQuickRoll");
+    const first = quickRoll(char);
+    await quickRoll(char);
+    assert.equal(count, 1);
+    assert.equal(charSettings["effects-bardic-inspiration"], true);
+    fail(Error("digital dice failed"));
+    await assert.rejects(first, /digital dice failed/);
+    assert.equal(charSettings["effects-bardic-inspiration"], true);
+    env.context.dndbeyondDiceRoller.handleRollRequest = async () => {};
+    await quickRoll(char);
+    assert.equal(charSettings["effects-bardic-inspiration"], false);
+});
