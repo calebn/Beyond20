@@ -2025,3 +2025,17 @@ test("initiative keeps the right d20 and applies stacked modifier dice once", as
         assert.equal(rolls[0].dice[0].rolls.filter(r => !r.discarded).length, 1);
     }
 });
+
+for (const [mode, locked, expected] of [
+    ["prompt", false, "?1d4 Resistance"],
+    ["after-only", false, "?1d4 Resistance"],
+    ["auto", false, "+1d4 Resistance"],
+    ["prompt", true, "+1d4 Resistance"]
+]) {
+    test(`Resistance fallback agrees with the save preview in ${mode} mode (locked=${locked})`, () => {
+        const settings = { "effects-resistance": true, "effects-resistance-lock": locked, "effects-remind-mode": mode };
+        const preview = getRollEffectsPreview({ type: "saving-throw", ability: "STR" }, settings);
+        assert.equal(preview.tooltipText, expected);
+        assert.deepEqual(toHost(getTargetedSheetHints(settings).savesBox.map(b => b.text)), [expected]);
+    });
+}

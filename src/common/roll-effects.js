@@ -2199,224 +2199,70 @@ function getRollEffectsPreview(previewContext = {}, characterSettings = {}, char
     };
 }
 
-function getTargetedSheetHints(characterSettings = {}, characterState = {}) {
-    const settings = characterSettings || {};
-    const state = characterState || {};
+function getTargetedSheetHints(settings = {}, state = {}) {
+    // A box has no ability or skill. Only show effects that apply across the box.
+    function boxHints(context) {
+        const preview = getRollEffectsPreview(context, settings, state);
+        return [...preview.autoChips, ...preview.promptChips, ...preview.afterChips];
+    }
 
-    const savesBox = [];
-    const attacksBox = [];
+    const savesBox = boxHints({ type: "saving-throw" });
+    const attacksBox = boxHints({ type: "attack", rollAttack: true });
     const specificSaves = {};
-    const specificSkills = {};
+    const specificSkills = Object.create(null);
     const specificAbilities = {};
     const initiative = [];
 
-    const addToMap = (map, key, badge) => {
-        if (!key) return;
-        if (!map[key]) map[key] = [];
-        map[key].push(badge);
-    };
-
-    if (settings["effects-bless"]) {
-        savesBox.push({ text: "+1d4 Bless", tone: "buff", title: "Bless: +1d4 to saving throws" });
-        attacksBox.push({ text: "+1d4 Bless", tone: "buff", title: "Bless: +1d4 to attack rolls" });
-    }
-    if (settings["effects-bane"]) {
-        savesBox.push({ text: "-1d4 Bane", tone: "debuff", title: "Bane: -1d4 to saving throws" });
-        attacksBox.push({ text: "-1d4 Bane", tone: "debuff", title: "Bane: -1d4 to attack rolls" });
-    }
-    if (settings["effects-aura-of-protection"]) {
-        const bonus = ROLL_EFFECT_REGISTRY["effects-aura-of-protection"].getBonus(settings);
-        savesBox.push({ text: `${bonus} Aura`, tone: "buff", title: `Aura of Protection: ${bonus} to saving throws` });
-    }
-    if (settings["effects-resistance"]) {
-        const text = settings["effects-resistance-lock"] ? "+1d4 Res" : "?1d4 Res";
-        savesBox.push({ text, tone: "buff", title: "Resistance: +1d4 to saving throws" });
-    }
-    if (settings["effects-mind-sliver"]) {
-        savesBox.push({ text: "-1d4 Mind Sliver", tone: "debuff", title: "Mind Sliver: -1d4 to next saving throw" });
-    }
-    if (settings["effects-boldness-elixir"]) {
-        savesBox.push({ text: "+1d4 Boldness", tone: "buff", title: "Boldness Elixir: +1d4 to saving throws" });
-        attacksBox.push({ text: "+1d4 Boldness", tone: "buff", title: "Boldness Elixir: +1d4 to attack rolls" });
-    }
-    if (settings["effects-crusaders-mantle"]) {
-        attacksBox.push({ text: "+1d4 Mantle dmg", tone: "buff", title: "Crusader's Mantle: +1d4 Radiant weapon damage" });
-    }
-    if (settings["effects-vicious-mockery"]) {
-        attacksBox.push({ text: "Disadv Vicious Mockery", tone: "debuff", title: "Vicious Mockery: Disadvantage on next attack roll" });
+    function rowBadges(rule, label, bonus, advantage, tone) {
+        const { scopes, ability, skill } = rule;
+        if (!scopes) return;
+        const badges = [];
+        if (bonus) badges.push({ text: bonus, tone, kind: "bonus", title: label + ": " + bonus });
+        if (advantage && advantage !== "none") {
+            const adv = advantage === "advantage";
+            badges.push({ text: adv ? "A" : "D", tone, kind: adv ? "adv" : "disadv", title: label + ": " + advantage });
+        }
+        if (!badges.length) return;
+        if (scopes.includes("save") && ability) (specificSaves[ability] ??= []).push(...badges);
+        if (scopes.includes("check")) {
+            if (skill) (specificSkills[skill] ??= []).push(...badges);
+            else if (ability) (specificAbilities[ability] ??= []).push(...badges);
+        }
+        if (scopes.length === 1 && scopes[0] === "initiative") initiative.push(...badges);
     }
 
-    if (settings["effects-enlarge"]) {
-        addToMap(specificSaves, "STR", { text: "A", tone: "buff", kind: "adv", title: "Enlarge: Advantage on Strength saving throws" });
-        addToMap(specificAbilities, "STR", { text: "A", tone: "buff", kind: "adv", title: "Enlarge: Advantage on Strength ability checks" });
-    }
-    if (settings["effects-reduce"]) {
-        addToMap(specificSaves, "STR", { text: "D", tone: "debuff", kind: "disadv", title: "Reduce: Disadvantage on Strength saving throws" });
-        addToMap(specificAbilities, "STR", { text: "D", tone: "debuff", kind: "disadv", title: "Reduce: Disadvantage on Strength ability checks" });
-    }
-    if (settings["effects-dodge"]) {
-        addToMap(specificSaves, "DEX", { text: "A", tone: "buff", kind: "adv", title: "Dodge: Advantage on Dexterity saving throws" });
-    }
-    if (ROLL_EFFECT_REGISTRY["effects-cover"].isActive(settings)) {
-        const coverBonus = ROLL_EFFECT_REGISTRY["effects-cover"].getBonus(settings);
-        const coverLabel = ROLL_EFFECT_REGISTRY["effects-cover"].getLabel(settings);
-        addToMap(specificSaves, "DEX", { text: coverBonus, tone: "buff", kind: "bonus", title: `${coverLabel}: ${coverBonus} to Dexterity saving throws` });
-    }
-    if (settings["effects-synaptic-static"]) {
-        attacksBox.push({ text: "-1d6 Synaptic", tone: "debuff", title: "Synaptic Static: -1d6 to attack rolls" });
-        addToMap(specificSaves, "CON", { text: "-1d6", tone: "debuff", kind: "bonus", title: "Synaptic Static: -1d6 to Constitution saving throws" });
-    }
-    if (settings["effects-pass-without-trace"]) {
-        addToMap(specificSkills, "Stealth", { text: "+10", tone: "buff", kind: "bonus", title: "Pass without Trace: +10 to Stealth checks" });
-    }
-    if (settings["effects-enhance-ability"]) {
-        const ab = ROLL_EFFECT_REGISTRY["effects-enhance-ability"].getAbility(settings);
-        addToMap(specificAbilities, ab, { text: "A", tone: "buff", kind: "adv", title: `Enhance Ability: Advantage on ${ab} checks` });
-    }
-    if (settings["effects-hex-check"]) {
-        const ab = ROLL_EFFECT_REGISTRY["effects-hex-check"].getAbility(settings);
-        addToMap(specificAbilities, ab, { text: "D", tone: "debuff", kind: "disadv", title: `Hex: Disadvantage on ${ab} checks` });
-    }
-    if (settings["effects-gift-of-alacrity"]) {
-        initiative.push({ text: "+1d8", tone: "buff", kind: "bonus", title: "Gift of Alacrity: +1d8 to Initiative" });
-    }
-
-    const exhaustion = Number(state?.exhaustion ?? 0) || 0;
-    if (exhaustion > 0) {
-        if (settings["effects-exhaustion-2024"]) {
-            const exBadge = {
-                text: `-${exhaustion * 2} Exh`,
-                tone: "debuff",
-                title: `Exhaustion (${exhaustion}): -${exhaustion * 2} to all D20 rolls`
-            };
-            savesBox.push(exBadge);
-            attacksBox.push({ ...exBadge });
-        } else if (settings["effects-exhaustion-2014"] && exhaustion >= 3) {
-            const exBadge = {
-                text: "Disadv Exh",
-                tone: "debuff",
-                title: `Exhaustion (${exhaustion}): Disadvantage on attacks and saving throws`
-            };
-            savesBox.push(exBadge);
-            attacksBox.push({ ...exBadge });
+    for (const entry of Object.values(ROLL_EFFECT_REGISTRY)) {
+        if (entry.isRulePreference || !(entry.isActive ? entry.isActive(settings) : settings[entry.key])) continue;
+        const ability = entry.getAbility ? entry.getAbility(settings) : entry.ability;
+        const bonus = entry.getBonus ? entry.getBonus(settings) : entry.bonus;
+        const label = entry.getLabel ? entry.getLabel(settings) : entry.name;
+        for (const rule of entry.rules || [{ scopes: entry.scopes, ability, skill: entry.skill }]) {
+            rowBadges(rule, label, bonus, entry.advantage, entry.tone);
+        }
+        if (entry.damage?.matches({ attackType: "Melee" }) && entry.damage.matches({ attackType: "Ranged" })) {
+            attacksBox.push({ text: entry.damage.formula + " " + _getShortEffectName(entry.key, label) + " dmg", tone: entry.tone });
         }
     }
 
-    const activeConditions = getCanonicalConditions(settings, state);
-    for (const [condName] of activeConditions) {
-        const condDef = CONDITION_ROLL_EFFECTS[condName];
-        if (!condDef) continue;
-        if (matchesEffectEntry(condDef, { scope: "attack", ability: "", skill: "" }, settings)) {
-            const isAdv = condDef.advantage === "advantage";
-            attacksBox.push({
-                text: isAdv ? `Adv ${condName}` : `Disadv ${condName}`,
-                tone: condDef.tone || "condition",
-                title: `${condName}: ${isAdv ? "Advantage" : "Disadvantage"} on attack rolls`
-            });
-        }
-        if (condName === "Restrained") {
-            addToMap(specificSaves, "DEX", {
-                text: "D",
-                tone: "condition",
-                kind: "disadv",
-                title: "Restrained: Disadvantage on Dexterity saving throws"
-            });
+    for (const badges of Object.values(specificSaves)) {
+        badges.sort((a, b) => Number(a.kind === "bonus") - Number(b.kind === "bonus"));
+    }
+
+    for (const [name] of getCanonicalConditions(settings, state)) {
+        const condition = CONDITION_ROLL_EFFECTS[name];
+        for (const rule of condition?.rules || []) {
+            rowBadges(rule, name, "", condition.advantage, "condition");
         }
     }
 
-    const customEffects = normalizeCustomRollEffects(settings["effects-custom"]);
-    for (const custom of customEffects) {
+    for (const custom of normalizeCustomRollEffects(settings["effects-custom"])) {
         if (!custom.enabled) continue;
-        const isDebuff = custom.advantage === "disadvantage" || (custom.bonus && custom.bonus.startsWith("-"));
-        const tone = isDebuff ? "debuff" : "buff";
-        const detail = custom.bonus || (custom.advantage === "advantage" ? "Adv" : custom.advantage === "disadvantage" ? "Disadv" : "");
-        const boxText = detail ? `${detail} ${custom.name}` : custom.name;
-
-        if (custom.scopes.includes("save")) {
-            if (custom.ability) {
-                if (custom.bonus) {
-                    addToMap(specificSaves, custom.ability, { text: custom.bonus, tone, kind: "bonus", title: `${custom.name}: ${custom.bonus} to ${custom.ability} saving throws` });
-                }
-                if (custom.advantage === "advantage" || custom.advantage === "disadvantage") {
-                    const isAdv = custom.advantage === "advantage";
-                    addToMap(specificSaves, custom.ability, {
-                        text: isAdv ? "A" : "D",
-                        tone: isAdv ? "buff" : "debuff",
-                        kind: isAdv ? "adv" : "disadv",
-                        title: `${custom.name}: ${isAdv ? "Advantage" : "Disadvantage"} on ${custom.ability} saving throws`
-                    });
-                }
-            } else if (detail) {
-                savesBox.push({ text: boxText, tone, title: `${custom.name}: ${detail} to saving throws` });
-            }
-        }
-
-        const hasAtk = custom.scopes.includes("attack");
-        const hasDmg = custom.scopes.includes("damage") && Boolean(custom.bonus);
-        if ((hasAtk || hasDmg) && !custom.ability) {
-            if (!hasAtk && hasDmg) {
-                attacksBox.push({
-                    text: `${custom.bonus} ${custom.name} dmg`,
-                    tone: custom.bonus.startsWith("-") ? "debuff" : "buff",
-                    title: `${custom.name}: ${custom.bonus} damage`
-                });
-            } else if (detail) {
-                attacksBox.push({ text: boxText, tone, title: `${custom.name}: ${detail} to attacks` });
-            }
-        }
-
-        if (custom.scopes.includes("check")) {
-            if (custom.skill) {
-                if (custom.bonus) {
-                    addToMap(specificSkills, custom.skill, { text: custom.bonus, tone, kind: "bonus", title: `${custom.name}: ${custom.bonus} to ${custom.skill} checks` });
-                }
-                if (custom.advantage === "advantage" || custom.advantage === "disadvantage") {
-                    const isAdv = custom.advantage === "advantage";
-                    addToMap(specificSkills, custom.skill, {
-                        text: isAdv ? "A" : "D",
-                        tone: isAdv ? "buff" : "debuff",
-                        kind: isAdv ? "adv" : "disadv",
-                        title: `${custom.name}: ${isAdv ? "Advantage" : "Disadvantage"} on ${custom.skill} checks`
-                    });
-                }
-            } else if (custom.ability) {
-                if (custom.bonus) {
-                    addToMap(specificAbilities, custom.ability, { text: custom.bonus, tone, kind: "bonus", title: `${custom.name}: ${custom.bonus} to ${custom.ability} checks` });
-                }
-                if (custom.advantage === "advantage" || custom.advantage === "disadvantage") {
-                    const isAdv = custom.advantage === "advantage";
-                    addToMap(specificAbilities, custom.ability, {
-                        text: isAdv ? "A" : "D",
-                        tone: isAdv ? "buff" : "debuff",
-                        kind: isAdv ? "adv" : "disadv",
-                        title: `${custom.name}: ${isAdv ? "Advantage" : "Disadvantage"} on ${custom.ability} checks`
-                    });
-                }
-            }
-        }
-
-        if (custom.scopes.includes("initiative") && custom.scopes.every(s => s === "initiative")) {
-            if (custom.bonus) {
-                initiative.push({ text: custom.bonus, tone, kind: "bonus", title: `${custom.name}: ${custom.bonus} to Initiative` });
-            }
-            if (custom.advantage === "advantage" || custom.advantage === "disadvantage") {
-                const isAdv = custom.advantage === "advantage";
-                initiative.push({
-                    text: isAdv ? "A" : "D",
-                    tone: isAdv ? "buff" : "debuff",
-                    kind: isAdv ? "adv" : "disadv",
-                    title: `${custom.name}: ${isAdv ? "Advantage" : "Disadvantage"} on Initiative`
-                });
-            }
+        const tone = custom.advantage === "disadvantage" || custom.bonus.startsWith("-") ? "debuff" : "buff";
+        rowBadges(custom, custom.name, custom.bonus, custom.advantage, tone);
+        if (custom.bonus && custom.scopes.includes("damage") && !custom.scopes.includes("attack") && !custom.ability) {
+            attacksBox.push({ text: custom.bonus + " " + custom.name + " dmg", tone });
         }
     }
 
-    return {
-        savesBox,
-        attacksBox,
-        specificSaves,
-        specificSkills,
-        specificAbilities,
-        initiative
-    };
+    return { savesBox, attacksBox, specificSaves, specificSkills, specificAbilities, initiative };
 }
