@@ -250,8 +250,10 @@ class Character extends CharacterBase {
                 console.log("Sending message: ", req);
                 chrome.runtime.sendMessage(req, (resp) => beyond20SendMessageFailure(this, resp));
                 sendRollRequestToDOM(req);
+                if (typeof updateRollEffectsBar === "function") updateRollEffectsBar(this);
             });
         }
+        if (typeof updateRollEffectsBar === "function") updateRollEffectsBar(this);
     }
 
     featureDetailsToList(selector) {
@@ -576,15 +578,20 @@ class Character extends CharacterBase {
             if (callback)
                 callback(settings);
         }
+        if (!this._settings) {
+            this._settings = {};
+        }
         for (let k in data) {
             this._settings[k] = data[k];
         }
+        if (typeof updateRollEffectsBar === "function") updateRollEffectsBar(this);
         mergeSettings(data, cb, "character-" + this._id, character_settings);
     }
 
     updateSettings(new_settings = null) {
         if (new_settings) {
             this._settings = new_settings;
+            if (typeof updateRollEffectsBar === "function") updateRollEffectsBar(this);
         } else {
             getStoredSettings((saved_settings) => {
                 this.updateSettings(saved_settings);

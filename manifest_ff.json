@@ -188,7 +188,8 @@
 			"css": [
 				"libs/css/alertify.css",
 				"libs/css/alertify-themes/default.css",
-				"libs/css/alertify-themes/beyond20.css"
+				"libs/css/alertify-themes/beyond20.css",
+				"dist/beyond20.css"
 			],
 			"js": [
 				"libs/alertify.min.js",

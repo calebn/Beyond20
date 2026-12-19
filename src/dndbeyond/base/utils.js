@@ -289,7 +289,7 @@ async function applyRogueSneakAttack(character, name, properties, damages,
 
 async function buildAttackRoll(character, attack_source, name, description, properties,
                          damages = [], damage_types = [], to_hit = null,
-                         brutal = 0, force_to_hit_only = false, force_damages_only = false, {weapon_damage_length=0}={}, settings_to_change = []) {
+                         brutal = 0, force_to_hit_only = false, force_damages_only = false, {weapon_damage_length=0}={}, settings_to_change = {}) {
     const roll_properties = {
         "name": name,
         "attack-source": attack_source,
@@ -483,16 +483,48 @@ async function buildAttackRoll(character, attack_source, name, description, prop
                 }
             }
         }
-        // effects
-        if(properties["Attack Type"] == "Melee" || properties["Attack Type"] == "Unarmed Strike" || name.includes("Shadow Blade")) {
-            if(character.getSetting("effects-enlarge", false)) {
-                damages.push("+1d4");
-                damage_types.push("Enlarge");
-                addEffect(roll_properties, "Enlarge");
-            } else if(character.getSetting("effects-reduce", false)) {
-                damages.push("-1d4");
-                damage_types.push("Reduce");
-                addEffect(roll_properties, "Reduce");
+        if (character.getGlobalSetting("roll-effects-enabled", false)) {
+            const rawCharSettings = character._settings || (typeof character.getDict === "function" ? character.getDict().settings : {}) || {};
+            const charSettings = applyOptionKeyModifiers(rawCharSettings, typeof key_modifiers !== "undefined" ? key_modifiers : null);
+            const damageEffects = resolveDamageRollEffects({
+                name,
+                attackSource: attack_source,
+                attackType: properties["Attack Type"] || "",
+                properties,
+                damageTypes: damage_types
+            }, charSettings);
+            if (roll_properties.rollAttack && !roll_properties.rollDamage && damageEffects.damages.length) {
+                roll_properties["damage-only-effects"] = damageEffects.damages
+                    .map(effect => effect.label).filter(label => !roll_properties.effects?.includes(label));
+            }
+            for (const dmgEffect of damageEffects.damages) {
+                damages.push(dmgEffect.formula);
+                damage_types.push(dmgEffect.type);
+                const positiveTerms = dmgEffect.formula.replace(/-\s*(?:\d*d\d+|\d+)/gi, "");
+                if (/d\d+/i.test(positiveTerms)) {
+                    const [critDmg] = damagesToCrits(character, [positiveTerms]);
+                    if (critDmg) {
+                        crit_damages.push(critDmg);
+                        crit_damage_types.push(dmgEffect.type);
+                    }
+                }
+                addEffect(roll_properties, dmgEffect.label);
+            }
+            const consumedDamageSettings = damageEffects.consumedSettings.filter(key => Boolean(rawCharSettings[key]));
+            if (roll_properties.rollDamage && (consumedDamageSettings.length > 0 || damageEffects.consumedCustomIds.length > 0)) {
+                roll_properties._pendingConsumedEffects = {
+                    settings: consumedDamageSettings,
+                    customIds: damageEffects.consumedCustomIds
+                };
+            }
+        } else if (properties["Attack Type"] === "Melee" || properties["Attack Type"] === "Unarmed Strike" || name.includes("Shadow Blade")) {
+            const key = character.getSetting("effects-enlarge", false) ? "effects-enlarge" :
+                (character.getSetting("effects-reduce", false) ? "effects-reduce" : null);
+            const effect = ROLL_EFFECT_REGISTRY[key];
+            if (effect && effect.damage.matches({ attackType: properties["Attack Type"], name })) {
+                damages.push(effect.damage.formula);
+                damage_types.push(effect.damage.type);
+                addEffect(roll_properties, effect.name);
             }
         }
 
@@ -623,8 +655,44 @@ async function sendRoll(character, rollType, fallback, args) {
     else if (is_monster && key_modifiers.whisper_hide_names)
         req.whisper = WhisperType.HIDE_NAMES;
 
-    // Add custom roll modifiers from hotkeys
+    const rollEffectsEnabled = character.getGlobalSetting("roll-effects-enabled", false);
+    const pendingConsumed = req._pendingConsumedEffects || { settings: [], customIds: [] };
+    delete req._pendingConsumedEffects;
+
+    const manualOverride = !!(
+        key_modifiers.advantage ||
+        key_modifiers.disadvantage ||
+        key_modifiers.super_advantage ||
+        key_modifiers.super_disadvantage ||
+        key_modifiers.normal_roll
+    );
+    const maxDamageHotkey = !!key_modifiers.max_damage;
+    const forceCriticalHotkey = !!key_modifiers.force_critical;
+
+    let d20Effects = {
+        bonusTerms: [],
+        rollBonus: "",
+        advantageSources: [],
+        disadvantageSources: [],
+        advantageDelta: "none",
+        appliedLabels: [],
+        consumedSettings: [],
+        consumedCustomIds: []
+    };
+
+    // Add custom roll modifiers from hotkeys and active roll effects
+    const settingsOwner = typeof character?.mergeCharacterSettings === "function"
+        ? character
+        : (typeof character?._parent_character?.mergeCharacterSettings === "function" ? character._parent_character : null);
+    const storedSettings = req.character.settings || null;
+    const rawStoredSettings = (settingsOwner && settingsOwner._settings) || storedSettings || {};
+    const rollLabel = (args && args.name) || req.skill || req.ability ||
+        (rollType === "initiative" ? "Initiative" : rollType === "death-save" ? "Death Save" : rollType);
+    const afterReminderItems = [];
+    const excludedEffectIds = new Set();
+
     if (req.character.settings) {
+        req.character.settings = { ...req.character.settings };
         for (const key in key_modifiers) {
             if (!key.startsWith("custom_modifier:") || !key_modifiers[key]) continue;
             const modifier = key.slice("custom_modifier:".length).trim();
@@ -632,30 +700,86 @@ async function sendRoll(character, rollType, fallback, args) {
             req.character.settings["custom-roll-dice"] = (req.character.settings["custom-roll-dice"] || "") + ` ${operator}${modifier}`;
         }
 
-        if (req.character.settings["effects-bless"] && (["attack", "spell-attack"].includes(req.type) && req["to-hit"] || req.type === "saving-throw")) {
-            req.character.settings["custom-roll-dice"] = (req.character.settings["custom-roll-dice"] || "") + " +1d4";
-            addEffect(req, "Bless");
-        }
-        if (req.character.settings["effects-bane"] && (["attack", "spell-attack"].includes(req.type) && req["to-hit"] || req.type === "saving-throw")) {
-            req.character.settings["custom-roll-dice"] = (req.character.settings["custom-roll-dice"] || "") + " -1d4";
-            addEffect(req, "Bane");
-        }
-
-        if (req.character.exhaustion && req.character.exhaustion != 0 && req.character.settings["effects-exhaustion-2024"] && 
-            (["attack", "spell-attack"].includes(req.type) && req["to-hit"] || 
-            ["initiative", "ability", "saving-throw", "skill", "death-save"].includes(req.type))) {
-            req.character.settings["custom-roll-dice"] = (req.character.settings["custom-roll-dice"] || "") + ` -${req.character.exhaustion * 2}`;
-            addEffect(req, `Exhaustion (${req.character.exhaustion})`);
-        } else if (req.character.exhaustion && req.character.exhaustion != 0 && req.character.settings["effects-exhaustion-2014"]) {
-            if((["attack", "spell-attack"].includes(req.type) && req["to-hit"] || ["saving-throw"].includes(req.type)) && req.character.exhaustion && req.character.exhaustion >= 3) {
-                adjustRollAndKeyModifiersWithDisadvantage(req);
-            } else if (["initiative", "ability", "skill", "death-save"].includes(req.type) && req.character.exhaustion && req.character.exhaustion >= 1) {
-                adjustRollAndKeyModifiersWithDisadvantage(req);
+        const effectiveSettings = applyOptionKeyModifiers(req.character.settings, key_modifiers);
+        if (!rollEffectsEnabled) {
+            const attack = ["attack", "spell-attack"].includes(req.type) && req["to-hit"];
+            if (attack || req.type === "saving-throw") {
+                for (const key of ["effects-bless", "effects-bane"]) {
+                    if (!effectiveSettings[key]) continue;
+                    const effect = ROLL_EFFECT_REGISTRY[key];
+                    req.character.settings["custom-roll-dice"] = (req.character.settings["custom-roll-dice"] || "") + " " + effect.bonus;
+                    addEffect(req, effect.name);
+                }
             }
-            addEffect(req, `Exhaustion (${req.character.exhaustion})`);
+            const exhaustion = req.character.exhaustion;
+            if (exhaustion > 0) {
+                if (effectiveSettings["effects-exhaustion-2024"] &&
+                    (attack || ["initiative", "ability", "saving-throw", "skill", "death-save"].includes(req.type))) {
+                    req.character.settings["custom-roll-dice"] = (req.character.settings["custom-roll-dice"] || "") + ` -${exhaustion * 2}`;
+                    addEffect(req, `Exhaustion (${exhaustion})`);
+                } else if (effectiveSettings["effects-exhaustion-2014"]) {
+                    if (((attack || req.type === "saving-throw") && exhaustion >= 3) ||
+                        ["initiative", "ability", "skill", "death-save"].includes(req.type)) {
+                        applyLegacyEffectAdvantage(req, "disadvantage");
+                    }
+                    addEffect(req, `Exhaustion (${exhaustion})`);
+                }
+            }
+        } else {
+            const characterState = {
+                conditions: req.character.conditions,
+                exhaustion: req.character.exhaustion,
+                version: req.character?.version ?? settingsOwner?._version
+            };
+            const partition = partitionD20RollEffects(req, effectiveSettings, rawStoredSettings, characterState);
+            for (const item of partition.afterReminder) {
+                excludedEffectIds.add(item.id);
+                afterReminderItems.push(item);
+            }
+            if (partition.beforePrompt.length > 0 && typeof promptPreRollEffects === "function") {
+                const choice = await promptPreRollEffects(rollLabel, partition.beforePrompt);
+                if (choice === null) return; // Prompt was cancelled
+                const selectedIds = choice?.selectedIds instanceof Set
+                    ? choice.selectedIds
+                    : new Set(
+                        typeof choice?.selectedIds?.[Symbol.iterator] === "function"
+                            ? Array.from(choice.selectedIds)
+                            : []
+                    );
+                for (const item of partition.beforePrompt) {
+                    if (!selectedIds.has(item.id)) {
+                        excludedEffectIds.add(item.id);
+                        if (item.canDecideAfter) {
+                            afterReminderItems.push(item);
+                        }
+                    }
+                }
+            }
+
+            d20Effects = resolveD20RollEffects(req, effectiveSettings, characterState, {
+                excludedEffectIds,
+                rawSettings: rawStoredSettings
+            });
+            if (d20Effects.rollBonus) {
+                req.character.settings["custom-roll-dice"] = ((req.character.settings["custom-roll-dice"] || "") + " " + d20Effects.rollBonus).trim();
+            }
+            if (req.rollAttack && !req.rollDamage) {
+                if (req["damage-only-effects"]) {
+                    req["damage-only-effects"] = req["damage-only-effects"].filter(label => !d20Effects.appliedLabels.includes(label));
+                }
+                if (d20Effects.appliedLabels.length) {
+                    req["attack-only-effects"] = d20Effects.appliedLabels.filter(label => !req.effects?.includes(label));
+                }
+            }
+            for (const label of d20Effects.appliedLabels) {
+                addEffect(req, label);
+            }
+            if (rollType !== "custom") {
+                applyResolvedAdvantage(req, d20Effects.advantageDelta, { manualOverride });
+            }
         }
     }
-        
+
     if (req.whisper === WhisperType.QUERY) {
         req.whisper = await dndbeyondDiceRoller.queryWhisper(args.name || rollType, is_monster);
         if (req.whisper === null) return; // Query was cancelled
@@ -664,10 +788,27 @@ async function sendRoll(character, rollType, fallback, args) {
         req.advantage = RollType.NORMAL;
     }
     if (req.advantage === RollType.QUERY) {
-        req.advantage = await dndbeyondDiceRoller.queryAdvantage(args.name || rollType, req["advantage-query"]);
+        const escapeQueryHtml = (value) => String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        const queryLines = [];
+        if (typeof req["advantage-query"] === "string" && req["advantage-query"].trim()) {
+            queryLines.push(req["advantage-query"]);
+        }
+        if (d20Effects.advantageSources.length > 0) {
+            queryLines.push(`Advantage: ${escapeQueryHtml(d20Effects.advantageSources.join(", "))}`);
+        }
+        if (d20Effects.disadvantageSources.length > 0) {
+            queryLines.push(`Disadvantage: ${escapeQueryHtml(d20Effects.disadvantageSources.join(", "))}`);
+        }
+        const advantageQuery = queryLines.length > 0 ? queryLines.join("\n") : req["advantage-query"];
+        req.advantage = await dndbeyondDiceRoller.queryAdvantage(args.name || rollType, advantageQuery);
         if (req.advantage === null) return; // Query was cancelled
     }
-    if (key_modifiers.max_damage && req.damages && req.damages.length > 0) {
+    if (maxDamageHotkey && req.damages && req.damages.length > 0) {
         req.damages = req.damages.map(maximizeDiceFormula);
         if (req["critical-damages"])
             req["critical-damages"] = req["critical-damages"].map(maximizeDiceFormula);
@@ -675,63 +816,114 @@ async function sendRoll(character, rollType, fallback, args) {
         if (!req["effects"].includes("Max Damage"))
             req["effects"].push("Max Damage");
     }
-    if (character.getGlobalSetting("weapon-force-critical", false) || key_modifiers.force_critical) {
+    if (character.getGlobalSetting("weapon-force-critical", false) || forceCriticalHotkey) {
         req["rollCritical"] = true;
         if (req["to-hit"]) {
             req["critical-limit"] = 1;
         }
     }
 
-    if(req.character.settings){
-        // effects 
-        if(["saving-throw", "ability", "skill"].includes(rollType) && req.ability == "STR" && req.character.settings["effects-enlarge"]) {
-            adjustRollAndKeyModifiersWithAdvantage(req);
-            addEffect(req, "Enlarge");
-        } else if(["saving-throw", "ability", "skill"].includes(rollType) && req.ability == "STR" && req.character.settings["effects-reduce"]) {
-            adjustRollAndKeyModifiersWithDisadvantage(req);
-            addEffect(req, "Reduce");
+    if (rollEffectsEnabled && !character.getGlobalSetting("roll-effects-enabled", false)) return;
+
+    if (!rollEffectsEnabled && req.character.settings && ["saving-throw", "ability", "skill"].includes(rollType) && req.ability === "STR") {
+        const effectiveSettings = applyOptionKeyModifiers(req.character.settings, key_modifiers);
+        const key = effectiveSettings["effects-enlarge"] ? "effects-enlarge" :
+            (effectiveSettings["effects-reduce"] ? "effects-reduce" : null);
+        if (key) {
+            const effect = ROLL_EFFECT_REGISTRY[key];
+            applyLegacyEffectAdvantage(req, effect.advantage);
+            addEffect(req, effect.name);
         }
+    }
+
+    const consumedSettings = [...new Set([...(d20Effects.consumedSettings || []), ...(pendingConsumed.settings || [])])]
+        .filter(key => Boolean(rawStoredSettings[key]));
+    const consumedCustomIds = [...new Set([...(d20Effects.consumedCustomIds || []), ...(pendingConsumed.customIds || [])])];
+    if (rollEffectsEnabled && (consumedSettings.length > 0 || consumedCustomIds.length > 0) && settingsOwner) {
+        const consumedPatch = buildConsumedEffectsPatch(
+            rawStoredSettings,
+            consumedSettings,
+            consumedCustomIds
+        );
+        settingsOwner.mergeCharacterSettings(consumedPatch, () => {
+            if (typeof updateRollEffectsBar === "function") {
+                updateRollEffectsBar(settingsOwner);
+            }
+        });
     }
 
     if (character.getGlobalSetting("use-digital-dice", false) && DigitalDiceManager.isEnabled()) {
         req.sendMessage = true;
-        dndbeyondDiceRoller.handleRollRequest(req);
+        await dndbeyondDiceRoller.handleRollRequest(req);
     } else {
         console.log("Sending message: ", req);
         chrome.runtime.sendMessage(req, (resp) => beyond20SendMessageFailure(character, resp));
     }
+
+    if (character.getGlobalSetting("roll-effects-enabled", false) && afterReminderItems.length > 0 && typeof showPostRollEffectsReminder === "function") {
+        const d20RollTypes = ["attack", "spell-attack", "skill", "ability", "saving-throw", "initiative", "death-save"];
+        let rerollFormula = (typeof req.roll === "string" && req.roll.trim()) ? req.roll.trim() : "1d20";
+        if (d20RollTypes.includes(rollType)) {
+            const baseD20 = (typeof req.d20 === "string" && req.d20.trim()) ? req.d20.trim() : "1d20";
+            let rawMod;
+            if (rollType === "attack" || rollType === "spell-attack") {
+                rawMod = req["to-hit"];
+            } else if (rollType === "initiative") {
+                rawMod = req.initiative;
+            } else {
+                rawMod = req.modifier;
+            }
+            const appendSigned = (expr, part) => {
+                const cleaned = cleanRoll(String(part || "")).trim();
+                if (!cleaned) return expr;
+                const sep = ["+", "-"].includes(cleaned[0]) ? "" : "+";
+                return `${expr}${sep}${cleaned}`;
+            };
+            let formula = baseD20;
+            if (rawMod !== undefined && rawMod !== null) {
+                formula = appendSigned(formula, rawMod);
+            } else if (rollType !== "attack" && rollType !== "spell-attack" && typeof req.roll === "string" && req.roll.trim()) {
+                const fallbackRoll = cleanRoll(req.roll).trim();
+                const stripped = fallbackRoll.replace(/^1d20(?:\b|(?=[+\-\s]))/i, "").trim();
+                if (stripped !== fallbackRoll) {
+                    formula = appendSigned(baseD20, stripped);
+                } else {
+                    formula = fallbackRoll;
+                }
+            }
+            const customDice = req.character?.settings?.["custom-roll-dice"];
+            if (typeof customDice === "string" && customDice.trim()) {
+                formula = appendSigned(formula, customDice);
+            }
+            rerollFormula = cleanRoll(formula).trim();
+        }
+        const rollContext = {
+            rollType,
+            rollLabel,
+            rerollFormula,
+            characterName: req.whisper === WhisperType.HIDE_NAMES ? "" : req.character.name,
+            version: Number(req.character?.version ?? settingsOwner?._version) || 2014,
+            rawSettings: rawStoredSettings
+        };
+        showPostRollEffectsReminder(character, settingsOwner, rollContext, afterReminderItems);
+    }
 }
 
-function adjustRollAndKeyModifiersWithAdvantage(roll_properties) {
-    // Adjust roll_properties["advantage"]
-    const advantageMapping = {
+function applyLegacyEffectAdvantage(request, advantage) {
+    const mapping = advantage === "advantage" ? {
         [RollType.NORMAL]: RollType.ADVANTAGE,
         [RollType.DISADVANTAGE]: RollType.NORMAL,
         [RollType.OVERRIDE_DISADVANTAGE]: RollType.NORMAL,
         [RollType.SUPER_DISADVANTAGE]: RollType.DISADVANTAGE
-    };
-
-    if (roll_properties["advantage"] === undefined) {
-        roll_properties["advantage"] = RollType.ADVANTAGE;
-    } else if (roll_properties["advantage"] in advantageMapping) {
-        roll_properties["advantage"] = advantageMapping[roll_properties["advantage"]];
-    }
-}
-
-function adjustRollAndKeyModifiersWithDisadvantage(roll_properties) {
-    // Adjust roll_properties["advantage"]
-    const disadvantageMapping = {
+    } : {
         [RollType.NORMAL]: RollType.DISADVANTAGE,
         [RollType.ADVANTAGE]: RollType.NORMAL,
         [RollType.OVERRIDE_ADVANTAGE]: RollType.NORMAL,
         [RollType.SUPER_ADVANTAGE]: RollType.ADVANTAGE
     };
-
-    if (roll_properties["advantage"] === undefined) {
-        roll_properties["advantage"] = RollType.DISADVANTAGE;
-    } else if (roll_properties["advantage"] in disadvantageMapping) {
-        roll_properties["advantage"] = disadvantageMapping[roll_properties["advantage"]];
-    }
+    request.advantage = request.advantage === undefined
+        ? (advantage === "advantage" ? RollType.ADVANTAGE : RollType.DISADVANTAGE)
+        : (mapping[request.advantage] ?? request.advantage);
 }
 
 function sendRollRequestToDOM(request) {
@@ -939,7 +1131,8 @@ function removeRollButtons(where) {
         .ct-beyond20-custom-icon,
         .ct-beyond20-roll-display,
         .ct-beyond20-spell-icon,
-        .ct-beyond20-spell-attack-icon`).remove();
+        .ct-beyond20-spell-attack-icon,
+        .b20-effects-sidebar-preview`).remove();
     const custom_rolls = where.find("u.ct-beyond20-custom-roll");
     for (let i = 0; i < custom_rolls.length; i++)
         custom_rolls.eq(i).replaceWith(custom_rolls.eq(i).text());
@@ -1089,13 +1282,71 @@ function deactivateTooltipListeners(el) {
 
 var quickRollHideId = 0;
 var quickRollMouseOverEl = null;
-function activateTooltipListeners(el, direction, tooltip, callback) {
+
+function _syncSheetThemeColor(el) {
+    if (!el || !el.style || typeof document === "undefined" || typeof document.querySelector !== "function") return;
+    const sheet = document.querySelector(".ct-character-sheet");
+    if (!sheet) return;
+    let themeColor = "";
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+        try {
+            const computed = window.getComputedStyle(sheet);
+            if (computed && typeof computed.getPropertyValue === "function") {
+                themeColor = String(computed.getPropertyValue("--theme-color") || "").trim();
+            }
+        } catch (_err) {
+            // Ignore getComputedStyle failures on synthetic nodes
+        }
+    }
+    if (!themeColor && sheet.style && typeof sheet.style.getPropertyValue === "function") {
+        themeColor = String(sheet.style.getPropertyValue("--theme-color") || "").trim();
+    }
+    if (themeColor) {
+        if (typeof el.style.setProperty === "function") {
+            el.style.setProperty("--theme-color", themeColor);
+        } else {
+            el.style["--theme-color"] = themeColor;
+        }
+    } else if (typeof el.style.removeProperty === "function") {
+        el.style.removeProperty("--theme-color");
+    } else {
+        delete el.style["--theme-color"];
+    }
+}
+
+function activateTooltipListeners(el, direction, tooltip, callback, previewBuilder = null) {
     el.on('mouseenter', (e) => {
         if (quickRollHideId)
             clearTimeout(quickRollHideId);
         quickRollHideId = 0;
 
         const target = $(e.currentTarget)
+        _syncSheetThemeColor(tooltip && tooltip[0]);
+        const hintEl = tooltip.find(".beyond20-quick-roll-effects-hint");
+        let hasPreview = false;
+        if (hintEl.length > 0) {
+            const previewText = e.currentTarget.getAttribute("data-b20-breakdown") ||
+                e.currentTarget.querySelector("[data-b20-breakdown]")?.getAttribute("data-b20-breakdown") ||
+                (typeof previewBuilder === "function" ? String(previewBuilder(target) || "") : "");
+            if (hintEl[0].textContent !== previewText) {
+                hintEl[0].textContent = previewText;
+            }
+            if (previewText) {
+                hasPreview = true;
+                if (direction === "up") {
+                    hintEl[0].style.bottom = "calc(100% + 6px)";
+                    hintEl[0].style.top = "auto";
+                } else {
+                    hintEl[0].style.top = "calc(100% + 6px)";
+                    hintEl[0].style.bottom = "auto";
+                }
+                hintEl[0].style.left = "50%";
+                hintEl[0].style.transform = "translateX(-50%)";
+                hintEl.show();
+            } else {
+                hintEl.hide();
+            }
+        }
         const position = target.offset()
         if (direction === "up") {
             position.left += target.outerWidth() / 2 - tooltip.outerWidth() / 2;
@@ -1115,6 +1366,23 @@ function activateTooltipListeners(el, direction, tooltip, callback) {
             e.stopPropagation();
             callback(el);
         });
+        if (hasPreview && hintEl.length > 0 && typeof hintEl[0].getBoundingClientRect === "function") {
+            const vw = (typeof window !== "undefined" && window.innerWidth) ? window.innerWidth : 0;
+            const hintRect = hintEl[0].getBoundingClientRect();
+            if (vw > 0 && hintRect && (hintRect.right - hintRect.left) > 0) {
+                let delta = 0;
+                if (hintRect.left < 4) {
+                    delta = 4 - hintRect.left;
+                } else if (hintRect.right > vw - 4) {
+                    delta = Math.max(4 - hintRect.left, (vw - 4) - hintRect.right);
+                }
+                if (delta > 0) {
+                    hintEl[0].style.transform = `translateX(calc(-50% + ${Math.ceil(delta)}px))`;
+                } else if (delta < 0) {
+                    hintEl[0].style.transform = `translateX(calc(-50% - ${Math.ceil(Math.abs(delta))}px))`;
+                }
+            }
+        }
         el.off('click').on('click', (e) => {
             if ($(e.currentTarget).hasClass('integrated-dice__container') || $(e.currentTarget).find(".integrated-dice__container").length > 0) {
                 e.stopPropagation();
@@ -1150,7 +1418,8 @@ function getQuickRollTooltip() {
         const icon = getBadgeIconFromClass(rolltype_class, "32");
         const img = E.img({ class: "beyond20-quick-roll-icon", src: icon, style: "margin-right: 5px;margin-left: 5px;padding: 5px 5px;" });
         const indicator = E.img({ class: "beyond20-quick-roll-indicator", src: chrome.runtime.getURL("images/quick-roll-indicator.png") });
-        const div = E.div({ class: "beyond20-quick-roll-tooltip " + getRollTypeButtonClass(character) }, img, indicator);
+        const effectsHint = E.div({ class: "beyond20-quick-roll-effects-hint", style: "display: none;" });
+        const div = E.div({ class: "beyond20-quick-roll-tooltip " + getRollTypeButtonClass(character) }, img, indicator, effectsHint);
         beyond20_tooltip = $(div);
         beyond20_tooltip.css({
             "position": "absolute",
@@ -1168,6 +1437,7 @@ function getQuickRollTooltip() {
             quickRollHideId = 0;
         })
         beyond20_tooltip.hide();
+        _syncSheetThemeColor(beyond20_tooltip[0]);
         $("body").append(beyond20_tooltip);
         // Cache it
         quickRollTooltipEl = beyond20_tooltip;

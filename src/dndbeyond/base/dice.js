@@ -77,7 +77,9 @@ class DNDBRoller {
     }
     async resolveRolls(name, rolls, request={}) {
         
-        if (dndbeyondDiceRoller._settings['use-digital-dice'] && DigitalDiceManager.isEnabled()) {
+        const settings = dndbeyondDiceRoller._settings;
+        const hiddenBonus = settings["roll-effects-enabled"] && request.type === "custom" && document.visibilityState === "hidden";
+        if (settings["use-digital-dice"] && DigitalDiceManager.isEnabled() && !hiddenBonus) {
             const digital = new DigitalDice(name, rolls, {whisper: request.whisper === WhisperType.YES});
             try {
                 await digital.roll();

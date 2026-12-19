@@ -432,6 +432,14 @@ const options_list = {
         "advanced": true
     },
 
+    "roll-effects-enabled": {
+        "title": "Enable expanded roll effects (experimental)",
+        "description": "Show the Roll Effects menu on D&D Beyond character sheets and enable additional roll modifiers, condition automation, and reminders.",
+        "type": "bool",
+        "default": false,
+        "advanced": true
+    },
+
     "backup-settings": {
         "title": "Backup Beyond20 settings",
         "description": "Export your Beyond20 settings to a file for backup",
@@ -526,48 +534,7 @@ const character_settings = {
     },
 
     // effects
-
-    "effects-exhaustion-2024": {
-        "title": "Effect: Exhaustion 2024",
-        "description": "Applies 2024 rules for exhaustion. This condition is cumulative and effects all D20 rolls applying a -2 * exhaustion level modifier to the roll.",
-        "type": "bool",
-        "default": false
-    },
-
-    "effects-exhaustion-2014": {
-        "title": "Effect: Exhaustion 2014",
-        "description": "Applies 2014 rules for exhaustion. This condition is cumulative and applies disadvantage on ability checks at exhaustion >= 1 and disadvantage on attacks and saving throws on exhaustion >= 3.",
-        "type": "bool",
-        "default": false
-    },
-
-    "effects-bless": {
-        "title": "Effect: Bless",
-        "description": "Whenever a target makes an attack roll or a saving throw before the spell ends, the target adds 1d4 to the attack roll or save.",
-        "type": "bool",
-        "default": false
-    },
-
-    "effects-bane": {
-        "title": "Effect: Bane",
-        "description": "Whenever a target makes an attack roll or a saving throw before the spell ends, the target subtracks 1d4 to the attack roll or save.",
-        "type": "bool",
-        "default": false
-    },
-
-    "effects-enlarge": {
-        "title": "Effect: Enlarge",
-        "description": "Until the spell ends, the target also has advantage on Strength checks and Strength saving throws. While these weapons are enlarged, the target's attack with them deal 1d4 extra damage.",
-        "type": "bool",
-        "default": false
-    },
-
-    "effects-reduce": {
-        "title": "Effect: Reduce",
-        "description": "Until the spell ends, the target also has disadvantage on Strength checks and Strength saving throws. While these weapons are reduced, the target's attacks with them deal 1d4 less damage (this can't reduce the damage below 1).",
-        "type": "bool",
-        "default": false
-    },
+    ...buildRollEffectCharacterSettings(),
 
     // class features
     "artificer-alchemical-savant": {
@@ -1683,7 +1650,7 @@ const BINDING_NAMES = {
     display_attack: "Display instead of rolling an Attack"
 }
 
-function configureHotKey(bindings, bindings_div, html, key) {
+function configureHotKey(bindings, bindings_div, html, key, rollEffectsEnabled) {
     const alert = $(`
         <div>
             Press a key to register the new hotkey.
@@ -1763,6 +1730,7 @@ function configureHotKey(bindings, bindings_div, html, key) {
             const option = character_settings[name];
             const action = `option-${name}`;
             if (option.hidden || option.type !== "bool") continue;
+            if (!rollEffectsEnabled && isExpandedRollEffectSetting(name) && binding !== action) continue;
             group.append($(`
                 <option value="${action}" ${binding === action ? "selected": ""}>${option.title}</option>
             `));
@@ -1800,7 +1768,7 @@ function configureHotKey(bindings, bindings_div, html, key) {
         html.remove();
         delete bindings[key];
         bindings[newKey] = action;
-        addHotKeyToUI(bindings, bindings_div, newKey);
+        addHotKeyToUI(bindings, bindings_div, newKey, rollEffectsEnabled);
     }
     const onCancel = () => {
         $window.off('keydown', null, onKeydown);
@@ -1828,7 +1796,7 @@ function getHotKeyBindingName(key) {
     return name;
 }
 
-function addHotKeyToUI(bindings, bindings_div, key) {
+function addHotKeyToUI(bindings, bindings_div, key, rollEffectsEnabled) {
     const binding_name = getHotKeyBindingName(bindings[key]);
     const keyName = (key || "").replace(/^Key|^Digit/, "");
     const html = $(`
@@ -1847,13 +1815,15 @@ function addHotKeyToUI(bindings, bindings_div, key) {
         }
     });
     html.find(".hotkey-event, .hotkey-action").click(ev => {
-        configureHotKey(bindings, bindings_div, html, key);
+        configureHotKey(bindings, bindings_div, html, key, rollEffectsEnabled);
     });
     bindings_div.append(html);
     return html;
 }
 
 async function promptHotkeyManager(bindings) {
+    const storedSettings = await new Promise(resolve => getStoredSettings(resolve));
+    const rollEffectsEnabled = storedSettings["roll-effects-enabled"];
     // Use defaults if value is invalid or never set
     if (!bindings)
         bindings = {...key_bindings};
@@ -1876,7 +1846,7 @@ async function promptHotkeyManager(bindings) {
     const bindings_div = manager.find(".key-bindings");
     const add_button = manager.find("button.add-hotkey");
     for (const key in bindings) {
-        addHotKeyToUI(bindings, bindings_div, key);
+        addHotKeyToUI(bindings, bindings_div, key, rollEffectsEnabled);
     }
     if (Object.keys(bindings).length > 0) {
         bindings_div.find(".no-bindings").hide();
@@ -1885,10 +1855,10 @@ async function promptHotkeyManager(bindings) {
     add_button.click(ev => {
         if (bindings[null] !== undefined) return;
         bindings[null] = "";
-        const html = addHotKeyToUI(bindings, bindings_div, null);
+        const html = addHotKeyToUI(bindings, bindings_div, null, rollEffectsEnabled);
         bindings_div.find(".no-bindings").hide();
         bindings_div.find(".bindings-header").css({display: "flex"});
-        configureHotKey(bindings, bindings_div, html, null)
+        configureHotKey(bindings, bindings_div, html, null, rollEffectsEnabled)
     });
 
     return new Promise(resolve => {

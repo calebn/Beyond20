@@ -2646,6 +2646,9 @@ function injectRollButton(paneClass) {
 
         character.updateConditions(conditions, exhaustion_level);
         removeRollButtons(pane);
+        if (typeof injectConditionsDrawerEffects === "function") {
+            injectConditionsDrawerEffects(character, pane);
+        }
     } else if (paneClass == "ct-proficiencies-pane") {
         const proficiencies = $(".ct-proficiencies-pane .ct-proficiency-groups .ct-proficiency-groups__group");
         if (isRollButtonAdded())
@@ -2968,6 +2971,18 @@ function deactivateQuickRolls() {
     };
 }
 
+function _getQuickRollPreviewText(previewCtx) {
+    if (typeof getRollEffectsPreview !== "function" || !character || !character.getGlobalSetting("roll-effects-enabled", false)) return "";
+    const charSettings = character._settings || {};
+    const charState = {
+        conditions: Array.isArray(character._conditions) ? character._conditions : [],
+        exhaustion: Number(character._exhaustion) || 0,
+        version: Number(character._version) || 2014
+    };
+    const keyModifiers = typeof key_modifiers !== "undefined" ? key_modifiers : null;
+    return getRollEffectsPreview(previewCtx, charSettings, charState, { keyModifiers }).tooltipText || "";
+}
+
 function activateQuickRolls() {
     // quick rolling, don't mess up our tooltip;
     if (quick_roll)
@@ -2984,86 +2999,166 @@ function activateQuickRolls() {
     if (!settings["quick-rolls"])
         return;
 
-    activateTooltipListeners(initiative, 'up', beyond20_tooltip, (el) => {
-        el.closest("div[class*='styles_value']").trigger('click');
+    activateTooltipListeners(
+        initiative,
+        'up',
+        beyond20_tooltip,
+        (el) => {
+            el.closest("div[class*='styles_value']").trigger('click');
 
-        if ($(".b20-initiative-pane").length)
-            execute("b20-initiative-pane");
-        else
-            quick_roll = true;
-    });
+            if ($(".b20-initiative-pane").length)
+                execute("b20-initiative-pane");
+            else
+                quick_roll = true;
+        },
+        () => _getQuickRollPreviewText({ type: "initiative" })
+    );
     for (let ability of abilities.toArray()) {
-        activateTooltipListeners($(ability), 'down', beyond20_tooltip, (el) => {
-            const row = el.closest(".ct-ability-summary,.ddbc-ability-summary");
-            if (row.length > 0) {
-                rollAbilityCheckFromRow(row[0]);
+        activateTooltipListeners(
+            $(ability),
+            'down',
+            beyond20_tooltip,
+            (el) => {
+                const row = el.closest(".ct-ability-summary,.ddbc-ability-summary");
+                if (row.length > 0) {
+                    rollAbilityCheckFromRow(row[0]);
+                }
+            },
+            (target) => {
+                const row = target.closest(".ct-ability-summary,.ddbc-ability-summary");
+                const rawLabel = row.find(".ct-ability-summary__label,.ddbc-ability-summary__label,.ct-ability-summary__abbr,.ddbc-ability-summary__abbr").first().text().trim();
+                const abilityAbbr = normalizeAbilityName(rawLabel) || "";
+                return abilityAbbr ? _getQuickRollPreviewText({ type: "ability", ability: abilityAbbr }) : "";
             }
-        });
+        );
     }
 
     for (let [idx, save] of saving_throws.toArray().entries()) {
-        activateTooltipListeners($(save), idx < 3 ? 'left' : 'right', beyond20_tooltip, (el) => {
-            const name = el.closest(".ct-saving-throws-summary__ability,.ddbc-saving-throws-summary__ability")
-                .find(".ct-saving-throws-summary__ability-name,.ddbc-saving-throws-summary__ability-name")
-                .trigger('click').text().slice(0, 3).toLowerCase();
-            // If same save ability, clicking will be a noop && it won't modify it;
-            const pane_name = $(".b20-ability-saving-throws-pane .ct-sidebar__heading").text().slice(0, 3).toLowerCase();
-            if (name == pane_name)
-                execute("b20-ability-saving-throws-pane");
-            else
-                quick_roll = true;
-        });
+        activateTooltipListeners(
+            $(save),
+            idx < 3 ? 'left' : 'right',
+            beyond20_tooltip,
+            (el) => {
+                const name = el.closest(".ct-saving-throws-summary__ability,.ddbc-saving-throws-summary__ability")
+                    .find(".ct-saving-throws-summary__ability-name,.ddbc-saving-throws-summary__ability-name")
+                    .trigger('click').text().slice(0, 3).toLowerCase();
+                // If same save ability, clicking will be a noop && it won't modify it;
+                const pane_name = $(".b20-ability-saving-throws-pane .ct-sidebar__heading").text().slice(0, 3).toLowerCase();
+                if (name == pane_name)
+                    execute("b20-ability-saving-throws-pane");
+                else
+                    quick_roll = true;
+            },
+            (target) => {
+                const row = target.closest(".ct-saving-throws-summary__ability,.ddbc-saving-throws-summary__ability");
+                const abbrEl = row.find(".ct-saving-throws-summary__ability-name abbr,.ddbc-saving-throws-summary__ability-name abbr,.ct-saving-throws-summary__ability-name,.ddbc-saving-throws-summary__ability-name").first();
+                const rawSave = (abbrEl.text() || abbrEl.attr("title") || "").trim();
+                const abilityAbbr = normalizeAbilityName(rawSave) || "";
+                return abilityAbbr ? _getQuickRollPreviewText({ type: "saving-throw", ability: abilityAbbr }) : "";
+            }
+        );
     }
 
     for (let skill of skills.toArray()) {
-        activateTooltipListeners($(skill), 'left', beyond20_tooltip, (el) => {
-            const name = el.closest(".ct-skills__item,.ddbc-skills__item")
-                .find(".ct-skills__col--skill,.ddbc-skills__col--skill")
-                .trigger('click').text();
-            let pane = null;
-            let paneClass = null;
-            // If same skill, clicking will be a noop && it won't modify the document;
-            for (paneClass of ["ct-skill-pane", "ct-custom-skill-pane"]) {
-                pane = $("." + paneClass);
-                if (pane.length > 0)
-                    break;
-            }
-            const pane_name = pane.find(".ct-sidebar__heading ." + paneClass + "__header-name").text();
+        activateTooltipListeners(
+            $(skill),
+            'left',
+            beyond20_tooltip,
+            (el) => {
+                const name = el.closest(".ct-skills__item,.ddbc-skills__item")
+                    .find(".ct-skills__col--skill,.ddbc-skills__col--skill")
+                    .trigger('click').text();
+                let pane = null;
+                let paneClass = null;
+                // If same skill, clicking will be a noop && it won't modify the document;
+                for (paneClass of ["ct-skill-pane", "ct-custom-skill-pane"]) {
+                    pane = $("." + paneClass);
+                    if (pane.length > 0)
+                        break;
+                }
+                const pane_name = pane.find(".ct-sidebar__heading ." + paneClass + "__header-name").text();
 
-            if (name == pane_name)
-                execute(paneClass);
-            else
-                quick_roll = true;
-        });
+                if (name == pane_name)
+                    execute(paneClass);
+                else
+                    quick_roll = true;
+            },
+            (target) => {
+                const row = target.closest(".ct-skills__item,.ddbc-skills__item");
+                const skillName = row.find(".ct-skills__col--skill,.ddbc-skills__col--skill").first().text().trim();
+                const rawStat = row.find(".ct-skills__col--stat,.ddbc-skills__col--stat").first().text().trim();
+                const ability = normalizeAbilityName(rawStat) || skillToAbility(skillName);
+                return skillName ? _getQuickRollPreviewText({ type: "skill", skill: skillName, ability }) : "";
+            }
+        );
     }
 
     const activateQRAction = (action, force_to_hit_only, force_damages_only, force_versatile) => {
         action = $(action);
         // To the right for attack and damage, to the left for to hit
         const position = force_to_hit_only ? 'left' : 'right';
-        activateTooltipListeners(action, position, beyond20_tooltip, (el) => {
-            const name = el.closest(".ct-combat-attack,.ddbc-combat-attack")
-                .find(".ct-combat-attack__name .ct-combat-attack__label,.ddbc-combat-attack__name .ddbc-combat-attack__label")
-                .trigger('click').text();
-            let pane = null;
-            let paneClass = null;
-            // Need to check all types of panes to find the right one;
-            for (paneClass of ["b20-item-pane", "b20-action-pane", "ct-custom-action-pane", "b20-custom-action-pane", "ct-spell-pane"]) {
-                pane = $("." + paneClass);
-                if (pane.length > 0)
-                    break;
-            }
-            const pane_name = pane.find(".ct-sidebar__heading").text();
+        activateTooltipListeners(
+            action,
+            position,
+            beyond20_tooltip,
+            (el) => {
+                const name = el.closest(".ct-combat-attack,.ddbc-combat-attack")
+                    .find(".ct-combat-attack__name .ct-combat-attack__label,.ddbc-combat-attack__name .ddbc-combat-attack__label")
+                    .trigger('click').text();
+                let pane = null;
+                let paneClass = null;
+                // Need to check all types of panes to find the right one;
+                for (paneClass of ["b20-item-pane", "b20-action-pane", "ct-custom-action-pane", "b20-custom-action-pane", "ct-spell-pane"]) {
+                    pane = $("." + paneClass);
+                    if (pane.length > 0)
+                        break;
+                }
+                const pane_name = pane.find(".ct-sidebar__heading").text();
 
-            if (name == pane_name) {
-                execute(paneClass, {force_to_hit_only, force_damages_only, force_versatile});
-            } else {
-                quick_roll_force_attack = force_to_hit_only;
-                quick_roll_force_damage = force_damages_only;
-                quick_roll_force_versatile = force_versatile;
-                quick_roll = true;
+                if (name == pane_name) {
+                    execute(paneClass, {force_to_hit_only, force_damages_only, force_versatile});
+                } else {
+                    quick_roll_force_attack = force_to_hit_only;
+                    quick_roll_force_damage = force_damages_only;
+                    quick_roll_force_versatile = force_versatile;
+                    quick_roll = true;
+                }
+            },
+            (target) => {
+                const row = target.closest(".ct-combat-attack,.ddbc-combat-attack");
+                const name = row.find(".ct-combat-attack__name .ct-combat-attack__label,.ddbc-combat-attack__name .ddbc-combat-attack__label").first().text().trim();
+                const isSpellAttack = row.hasClass("ct-combat-attack--spell") || row.hasClass("ddbc-combat-attack--spell");
+                const toHitEl = row.find(".ct-combat-attack__tohit,.ddbc-combat-attack__tohit").first();
+                const toHitText = toHitEl.text().trim();
+                const rowHasToHit = toHitEl.length > 0 && toHitText !== "" && toHitText !== "--";
+                const hasToHit = force_to_hit_only || (!force_damages_only && rowHasToHit);
+                const damageEl = row.find(".ct-combat-attack__damage,.ddbc-combat-attack__damage").first();
+                const damageText = damageEl.text().trim();
+                const isHealingText = /heal|temp\s*hp/i.test(damageText);
+                const hasDamage = !isHealingText && (force_damages_only || (damageEl.length > 0 && damageText !== "" && damageText !== "--"));
+                const rangeText = row.find(".ct-combat-attack__range,.ddbc-combat-attack__range").first().text().trim().toLowerCase();
+                let attackType = row.attr("data-attack-type") || "";
+                if (!attackType && !isSpellAttack) {
+                    if (name.toLowerCase().includes("unarmed strike")) {
+                        attackType = "Unarmed Strike";
+                    } else if (rangeText.includes("/") || (/\d+\s*\(\d+\)/.test(rangeText) && !rangeText.includes("reach"))) {
+                        attackType = "Ranged";
+                    } else if (rowHasToHit || force_to_hit_only || rangeText.includes("reach")) {
+                        attackType = "Melee";
+                    }
+                }
+                const rollDamage = !force_to_hit_only && hasDamage && (force_damages_only || Boolean(character.getGlobalSetting("auto-roll-damage", true)));
+                if (!hasToHit && !rollDamage) return "";
+                return _getQuickRollPreviewText({
+                    type: isSpellAttack ? "spell-attack" : "attack",
+                    name,
+                    toHit: hasToHit,
+                    rollAttack: hasToHit,
+                    rollDamage,
+                    attackType
+                });
             }
-        });
+        );
     }
 
     for (let action of actions.toArray()) {
@@ -3084,36 +3179,61 @@ function activateQuickRolls() {
         spell = $(spell);
         // To the right for attack and damage, to the left for to hit
         const position = force_to_hit_only ? 'left' : 'right';
-        activateTooltipListeners(spell, position, beyond20_tooltip, (el) => {
-            const name_element = el.closest(".ct-spells-spell,.ddbc-spells-spell")
-                .find(".ct-spell-name,.ddbc-spell-name,span[class*='styles_spellName']");
-            const name = name_element.trigger('click').text();
-            // If same item, clicking will be a noop && it won't modify the document;
-            const pane_name = $(".ct-spell-pane .ct-sidebar__heading .ct-spell-name,.ct-spell-pane .ct-sidebar__heading .ddbc-spell-name, .ct-spell-pane .ct-sidebar__heading span[class*='styles_spellName']").text();
-            if (name == pane_name) {
-                // For spells, check the spell level. DNDB doesn't switch to the right level when clicking the spell if
-                // it's already the right spell (but wrong level)
-                const castas = $(".ct-spell-caster__casting-level-current").text()
-                const level = el.closest(".ct-content-group").find(".ct-content-group__header-content").text();
-                const pane_level = castas === "" ? "Cantrip" : `${castas} Level`;
-                if (pane_level.toLowerCase() === level.toLowerCase()) {
-                    execute("ct-spell-pane", {force_to_hit_only, force_damages_only});
+        activateTooltipListeners(
+            spell,
+            position,
+            beyond20_tooltip,
+            (el) => {
+                const name_element = el.closest(".ct-spells-spell,.ddbc-spells-spell")
+                    .find(".ct-spell-name,.ddbc-spell-name,span[class*='styles_spellName']");
+                const name = name_element.trigger('click').text();
+                // If same item, clicking will be a noop && it won't modify the document;
+                const pane_name = $(".ct-spell-pane .ct-sidebar__heading .ct-spell-name,.ct-spell-pane .ct-sidebar__heading .ddbc-spell-name, .ct-spell-pane .ct-sidebar__heading span[class*='styles_spellName']").text();
+                if (name == pane_name) {
+                    // For spells, check the spell level. DNDB doesn't switch to the right level when clicking the spell if
+                    // it's already the right spell (but wrong level)
+                    const castas = $(".ct-spell-caster__casting-level-current").text()
+                    const level = el.closest(".ct-content-group").find(".ct-content-group__header-content").text();
+                    const pane_level = castas === "" ? "Cantrip" : `${castas} Level`;
+                    if (pane_level.toLowerCase() === level.toLowerCase()) {
+                        execute("ct-spell-pane", {force_to_hit_only, force_damages_only});
+                    } else {
+                        // Trigger a click elsewhere to cause the sidepanel to change and then force it again to display the right level spell
+                        $(".ddbc-character-tidbits__menu-callout").trigger('click');
+                        name_element.trigger('click');
+                        quick_roll_force_attack = force_to_hit_only;
+                        quick_roll_force_damage = force_damages_only;
+                        quick_roll_force_versatile = false;
+                        quick_roll = true;
+                    }
                 } else {
-                    // Trigger a click elsewhere to cause the sidepanel to change and then force it again to display the right level spell
-                    $(".ddbc-character-tidbits__menu-callout").trigger('click');
-                    name_element.trigger('click');
                     quick_roll_force_attack = force_to_hit_only;
                     quick_roll_force_damage = force_damages_only;
                     quick_roll_force_versatile = false;
                     quick_roll = true;
                 }
-            } else {
-                quick_roll_force_attack = force_to_hit_only;
-                quick_roll_force_damage = force_damages_only;
-                quick_roll_force_versatile = false;
-                quick_roll = true;
+            },
+            (target) => {
+                const row = target.closest(".ct-spells-spell,.ddbc-spells-spell");
+                const name = row.find(".ct-spell-name,.ddbc-spell-name,span[class*='styles_spellName']").first().text().trim();
+                const toHitEl = row.find(".ct-spells-spell__tohit,.ddbc-spells-spell__tohit").first();
+                const toHitText = toHitEl.text().trim();
+                const hasToHit = force_to_hit_only || (!force_damages_only && toHitEl.length > 0 && toHitText !== "" && toHitText !== "--");
+                const damageEl = row.find(".ct-spells-spell__damage,.ddbc-spells-spell__damage").first();
+                const damageText = damageEl.text().trim();
+                const isHealingText = /heal|temp\s*hp/i.test(damageText);
+                const hasDamage = !isHealingText && (force_damages_only || (damageEl.length > 0 && damageText !== "" && damageText !== "--"));
+                const rollDamage = !force_to_hit_only && hasDamage && (force_damages_only || Boolean(character.getGlobalSetting("auto-roll-damage", true)));
+                if (!hasToHit && !rollDamage) return "";
+                return _getQuickRollPreviewText({
+                    type: "spell-attack",
+                    name,
+                    toHit: hasToHit,
+                    rollAttack: hasToHit,
+                    rollDamage
+                });
             }
-        });
+        );
     }
     for (let spell of spells.toArray()) {
         activateQRSpell(spell, false, false);
@@ -3151,6 +3271,8 @@ function documentModified(mutations, observer) {
     injectRollToSpellAttack();
     injectRollToSnippets();
     injectSettingsButton();
+    if (typeof injectRollEffectsBar === "function")
+        injectRollEffectsBar(character);
     injectCustomRollButton();
     activateQuickRolls();
     if (character._features_needs_refresh && !character._features_refresh_warning_displayed) {
@@ -3198,6 +3320,9 @@ function documentModified(mutations, observer) {
     function handlePane(paneClass) {
         console.log("Beyond20: New side panel is : " + paneClass);
         injectRollButton(paneClass);
+        if (typeof updateSheetRollEffectHints === "function") {
+            updateSheetRollEffectHints(character);
+        }
         if (quick_roll) {
             if (quick_roll_timeout > 0) clearTimeout(quick_roll_timeout);
             quick_roll_timeout = setTimeout(() => executeQuickRoll(paneClass), 50);
@@ -3205,8 +3330,13 @@ function documentModified(mutations, observer) {
     }
 
     function markPane(sidebar, paneClass) {
-        if (!sidebar.parent().hasClass(paneClass)) {
-            sidebar.parent().addClass(paneClass);
+        const parent = sidebar.parent();
+        const staleClasses = Object.values(SPECIAL_PANES).filter(cls => cls !== paneClass && parent.hasClass(cls));
+        if (staleClasses.length > 0) {
+            parent.removeClass(staleClasses.join(" "));
+        }
+        if (!parent.hasClass(paneClass)) {
+            parent.addClass(paneClass);
         }
     }
     
@@ -3295,6 +3425,13 @@ function updateSettings(new_settings = null) {
     if (new_settings) {
         settings = new_settings;
         character.setGlobalSettings(settings);
+        if (creature) creature.setGlobalSettings(settings);
+        if (!settings["roll-effects-enabled"]) {
+            for (const key of Object.keys(key_modifiers)) {
+                if (isExpandedRollEffectSetting(key.replace(/^option-/, ""))) delete key_modifiers[key];
+            }
+        }
+        if (typeof injectRollEffectsBar === "function") injectRollEffectsBar(character);
         key_bindings = getKeyBindings(settings)
         if (settings['hotkeys-bindings']) {
             updateHotkeysList();
@@ -3321,9 +3458,13 @@ function handleMessage(request, sender, sendResponse) {
         }
     } else if (request.action == "get-character") {
         character.updateInfo();
-        sendResponse(character.getDict());
+        sendResponse({ ...character.getDict(), "roll-effects-enabled": settings["roll-effects-enabled"] });
     } else if (request.action == "open-options") {
         alertFullSettings();
+    } else if (request.action === "apply-post-roll-effect" || request.action === "roll-effects-reminder-dismiss") {
+        if (typeof handlePostRollReminderMessage === "function") {
+            handlePostRollReminderMessage(request);
+        }
     }
 }
 

@@ -28,6 +28,8 @@ function handleKeyModifier(etype, key, code, repeat) {
                      key_modifiers.normal_roll << 2 | key_modifiers.super_advantage << 3 |
                      key_modifiers.super_disadvantage << 4;
     const modifier = (key_bindings || {})[code] || (key_bindings || {})[key];
+    if (modifier && !settings["roll-effects-enabled"] &&
+        isExpandedRollEffectSetting(modifier.replace(/^(option|toggle)-/, ""))) return;
     if (modifier) {
         if (modifier.startsWith("toggle-")) {
             // Permanent option toggle
@@ -100,6 +102,7 @@ function updateHotkeysList(popup) {
     for (const key in bindings){
         const binding = bindings[key];
         if (!binding) continue;
+        if (!settings["roll-effects-enabled"] && isExpandedRollEffectSetting(binding.replace(/^(option|toggle)-/, ""))) continue;
         // Don't show permanent toggles
         if (binding.startsWith("toggle-")) continue;
         if (key_modifiers[binding])

@@ -598,10 +598,10 @@ class Beyond20RollRenderer {
         return this.postDescription(request, `${request.name} (${request.roll})`, null, {}, null, digitalRoll.rolls);
     }
 
-    async rollD20(request, title, data, type) {
-        const {rolls} = this.getToHit(request, "", data, type)
+    async rollD20(request, title, data, type, diceRequest = request) {
+        const {rolls} = this.getToHit(diceRequest, "", data, type);
         await this._roller.resolveRolls(title, rolls, request);
-        this.processToHitAdvantage(request.advantage, rolls);
+        this.processToHitAdvantage(diceRequest.advantage, rolls);
 
         const roll_info = [];
         if (Array.isArray(request["effects"]) && request["effects"].length > 0)
@@ -627,7 +627,18 @@ class Beyond20RollRenderer {
 
     rollInitiative(request, custom_roll_dice = "") {
         const data = { "initiative": request.initiative, "custom_dice": custom_roll_dice }
-        return this.rollD20(request, "Initiative" + " (" + request.initiative + ")", data, "initiative");
+        // Keep the d20 before applying a single set of initiative modifier dice.
+        const keep = {
+            [RollType.ADVANTAGE]: "2d20kh1",
+            [RollType.DISADVANTAGE]: "2d20kl1",
+            [RollType.SUPER_ADVANTAGE]: "3d20kh1",
+            [RollType.SUPER_DISADVANTAGE]: "3d20kl1"
+        }[request.advantage];
+        const d20 = request.d20 || "1d20";
+        const diceRequest = this._settings["roll-effects-enabled"] && keep && /d\d+/i.test(custom_roll_dice) && d20.startsWith("1d20")
+            ? { ...request, advantage: RollType.NORMAL, d20: d20.replace("1d20", keep) }
+            : request;
+        return this.rollD20(request, "Initiative" + " (" + request.initiative + ")", data, "initiative", diceRequest);
     }
 
     rollHitDice(request) {
@@ -967,6 +978,12 @@ class Beyond20RollRenderer {
         return new_rolls;
     }
 
+    attackEffectLabels(request) {
+        const hidden = request.rollAttack === false ? request["attack-only-effects"]
+            : request.rollDamage === false ? request["damage-only-effects"] : null;
+        return (request.effects || []).filter(label => !hidden?.includes(label));
+    }
+
     async rollAttack(request, custom_roll_dice = "") {
         const [to_hit, damage_rolls] = await this.buildAttackRolls(request, custom_roll_dice);
 
@@ -980,8 +997,8 @@ class Beyond20RollRenderer {
         }
 
         const roll_info = [];
-        if (request["effects"] !== undefined)
-            roll_info.push(["Effects", request["effects"].join(', ')]);
+        const labels = this.attackEffectLabels(request);
+        if (labels.length) roll_info.push(["Effects", labels.join(', ')]);
         if (request["mastery"] !== undefined)
             roll_info.push(["Mastery", request["mastery"]]);
         if (request["save-dc"] != undefined)
@@ -1057,8 +1074,8 @@ class Beyond20RollRenderer {
                 }
             }
         }
-        if (request["effects"] !== undefined)
-            roll_info.push(["Effects", request["effects"].join(', ')]);
+        const labels = this.attackEffectLabels(request);
+        if (labels.length) roll_info.push(["Effects", labels.join(', ')]);
         if (request["mastery"] !== undefined)
             roll_info.push(["Mastery", request["mastery"]]);
         if (request["save-dc"] !== undefined)

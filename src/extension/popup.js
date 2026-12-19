@@ -123,24 +123,13 @@ function populateCharacter(response) {
         e.classList.add("advanced-option");
         options.append(e);
         // effects
-        e = createHTMLOption("effects-exhaustion-2024", false, character_settings);
-        e.classList.add("effects-option");
-        options.append(e);
-        e = createHTMLOption("effects-exhaustion-2014", false, character_settings);
-        e.classList.add("effects-option");
-        options.append(e);
-        e = createHTMLOption("effects-bless", false, character_settings);
-        e.classList.add("effects-option");
-        options.append(e);
-        e = createHTMLOption("effects-bane", false, character_settings);
-        e.classList.add("effects-option");
-        options.append(e);
-        e = createHTMLOption("effects-enlarge", false, character_settings);
-        e.classList.add("effects-option");
-        options.append(e);
-        e = createHTMLOption("effects-reduce", false, character_settings);
-        e.classList.add("effects-option");
-        options.append(e);
+        for (const effectKey of getPopupEffectSettingKeys(response["roll-effects-enabled"])) {
+            const effectEl = createHTMLOption(effectKey, false, character_settings);
+            if (effectEl) {
+                effectEl.classList.add("effects-option");
+                options.append(effectEl);
+            }
+        }
         $("#openEffects").show();
 
         e = createHTMLOption("versatile-choice", false, character_settings);

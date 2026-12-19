@@ -10,6 +10,7 @@ var settings = getDefaultSettings();
 function updateSettings(new_settings = null) {
     if (new_settings) {
         settings = new_settings;
+        if (!settings["roll-effects-enabled"]) clearRollEffectsToasts();
         sendCustomEvent("NewSettings", [settings, chrome.runtime.getURL("")]);
     } else {
         getStoredSettings(updateSettings)
@@ -33,6 +34,10 @@ function handleMessage(request, sender, sendResponse) {
         sendCustomEvent("Roll", [request]);
     } else if (request.action == "rendered-roll") {
         sendCustomEvent("RenderedRoll", [request]);
+    } else if (request.action === "roll-effects-reminder") {
+        if (settings["roll-effects-enabled"]) showVttRollEffectsReminder(request);
+    } else if (request.action === "roll-effects-reminder-dismiss") {
+        dismissRollEffectsToast(request);
     }
 }
 

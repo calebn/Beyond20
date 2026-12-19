@@ -11,6 +11,10 @@ function handleMessage(request, sender, sendResponse) {
         }
     } else if (request.action == "open-options") {
         alertFullSettings();
+    } else if (request.action === "roll-effects-reminder") {
+        if (settings["roll-effects-enabled"]) showVttRollEffectsReminder(request);
+    } else if (request.action === "roll-effects-reminder-dismiss") {
+        dismissRollEffectsToast(request);
     } else {
         forwardMessageToDOM(request);
     }
@@ -19,6 +23,7 @@ function handleMessage(request, sender, sendResponse) {
 function updateSettings(new_settings = null) {
     if (new_settings) {
         settings = new_settings;
+        if (!settings["roll-effects-enabled"]) clearRollEffectsToasts();
         roll_renderer.setSettings(settings);
         sendCustomEvent("NewSettings", [settings, chrome.runtime.getURL("")]);
     } else {

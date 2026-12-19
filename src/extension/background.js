@@ -76,7 +76,7 @@ function sendMessageToRoll20(request, limit = null, failure = null) {
                     failure(!found)
             })
         } else {
-            failure(true)
+            if (failure) failure(true)
         }
     } else {
         chrome.tabs.query({ "url": ROLL20_URL }, (tabs) => {
@@ -102,7 +102,7 @@ function sendMessageToFVTT(request, limit, failure = null) {
             if (failure)
                 failure(!found)
         } else {
-            failure(true)
+            if (failure) failure(true)
         }
     } else {
         if (failure)
@@ -340,6 +340,37 @@ function onMessage(request, sender, sendResponse) {
         return true
     } else if (request.action == "get-current-tab") {
         sendResponse(sender.tab)
+    } else if (request.action === "roll-effects-reminder") {
+        if (!(settings["vtt-tab"] && settings["vtt-tab"].vtt === "dndbeyond")) {
+            const forwarded = { ...request, sourceTabId: sender?.tab?.id ?? null };
+            sendMessageToRoll20(forwarded, settings["vtt-tab"]);
+            sendMessageToFVTT(forwarded, settings["vtt-tab"]);
+            sendMessageToCustomSites(forwarded, null);
+        }
+    } else if (request.action === "roll-effects-reminder-dismiss") {
+        if (!(settings["vtt-tab"] && settings["vtt-tab"].vtt === "dndbeyond")) {
+            sendMessageToRoll20(request, settings["vtt-tab"]);
+            sendMessageToFVTT(request, settings["vtt-tab"]);
+            sendMessageToCustomSites(request, null);
+        }
+        const senderTabId = sender?.tab?.id;
+        if (request.sourceTabId != null) {
+            if (senderTabId !== request.sourceTabId) {
+                sendMessageWithLog(request.sourceTabId, request);
+            }
+        } else {
+            const senderUrl = sender?.tab?.url || "";
+            const fromBeyond = senderUrl && urlMatches(senderUrl, "*://*.dndbeyond.com/*");
+            if (!fromBeyond) {
+                sendMessageToBeyond(request);
+            }
+        }
+    } else if (request.action === "apply-post-roll-effect") {
+        if (request.sourceTabId != null) {
+            sendMessageWithLog(request.sourceTabId, request);
+        } else {
+            sendMessageToBeyond(request);
+        }
     } else if (request.action == "forward") {
         chrome.tabs.sendMessage(request.tab, request.message, {frameId: 0}, sendResponse)
         return true

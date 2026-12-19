@@ -6,6 +6,7 @@ const rename = require("gulp-rename");
 const ROLL_RENDERER_DEPS = [
     "src/common/utils.js",
     "libs/FileSaver.min.js",
+    "src/common/roll-effects.js",
     "src/common/settings.js",
     "src/common/constants.js",
     "src/discord/discord.js",
@@ -41,6 +42,7 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
+        "src/common/roll-effects.js",
         "src/common/settings.js",
         "src/extension/background.js"
     ],
@@ -48,6 +50,7 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
+        "src/common/roll-effects.js",
         "src/common/settings.js",
         "src/extension/options.js"
     ],
@@ -56,6 +59,7 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
+        "src/common/roll-effects.js",
         "src/common/settings.js",
         "src/extension/default_popup.js",
         "src/common/sandbox-footer.js"
@@ -64,12 +68,14 @@ const SRC_FILES = {
         "src/common/constants.js",
         "src/common/utils.js",
         "libs/FileSaver.min.js",
+        "src/common/roll-effects.js",
         "src/common/settings.js",
         "src/extension/popup.js"
     ],
     roll20: [
         ...ROLL_RENDERER_DEPS,
         "src/roll20/renderer.js",
+        "src/common/roll-effects-toast.js",
         "src/roll20/content-script.js"
     ],
     roll20_script: [
@@ -84,7 +90,9 @@ const SRC_FILES = {
     fvtt: [
         "src/common/utils.js",
         "libs/FileSaver.min.js",
+        "src/common/roll-effects.js",
         "src/common/settings.js",
+        "src/common/roll-effects-toast.js",
         "src/fvtt/content-script.js"
     ],
     fvtt_script: [
@@ -96,6 +104,7 @@ const SRC_FILES = {
     generic_site: [
         ...ROLL_RENDERER_DEPS,
         "src/generic-site/renderer.js",
+        "src/common/roll-effects-toast.js",
         "src/generic-site/content-script.js"
     ],
     dndbeyond_spell: [
@@ -137,6 +146,8 @@ const SRC_FILES = {
         "src/dndbeyond/base/monster.js",
         "src/dndbeyond/base/extras.js",
         "src/dndbeyond/base/character.js",
+        "src/common/roll-effects-toast.js",
+        "src/dndbeyond/base/roll-effects-ui.js",
         "src/dndbeyond/content-scripts/character.js",
     ],
     dndbeyond_source: [
