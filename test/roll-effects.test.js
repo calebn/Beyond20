@@ -102,9 +102,9 @@ test("existing 6 effect keys preserve exact names and defaults in character_sett
     assert.deepEqual(toHost(defaults["effects-manual-conditions"]), []);
 });
 
-test("Advanced roll effects default off and preserve the six original popup options", () => {
+test("Advanced roll effects default on in the fork build and still preserve the six original popup options when disabled", () => {
     const options = env.get("options_list");
-    assert.equal(getDefaultSettings(options)["roll-effects-enabled"], false);
+    assert.equal(getDefaultSettings(options)["roll-effects-enabled"], true);
     assert.equal(options["roll-effects-enabled"].advanced, true);
     assert.deepEqual(toHost(getPopupEffectSettingKeys(false)), [
         "effects-exhaustion-2024", "effects-exhaustion-2014", "effects-bless",

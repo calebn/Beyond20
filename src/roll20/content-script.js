@@ -11,11 +11,12 @@ function findRoll20Speaker(speakingas, character) {
     if (!character) return null;
     const name = character.toLowerCase().trim();
     const options = Array.from(speakingas.children);
-    const exact = options.find(option => option.textContent.toLowerCase().trim() === name);
+    const getOptionText = (option) => String(option?.textContent ?? option?.innerText ?? "");
+    const exact = options.find(option => getOptionText(option).toLowerCase().trim() === name);
     if (exact) return exact;
 
     const folded = name.replace(/\s+/g, " ");
-    const matches = options.filter(option => option.textContent.toLowerCase().trim().replace(/\s+/g, " ") === folded);
+    const matches = options.filter(option => getOptionText(option).toLowerCase().trim().replace(/\s+/g, " ") === folded);
     return matches.length === 1 ? matches[0] : null;
 }
 

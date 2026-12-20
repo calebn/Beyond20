@@ -433,10 +433,10 @@ const options_list = {
     },
 
     "roll-effects-enabled": {
-        "title": "Enable expanded roll effects (experimental)",
+        "title": "Enable expanded roll effects",
         "description": "Show the Roll Effects menu on D&D Beyond character sheets and enable additional roll modifiers, condition automation, and reminders.",
         "type": "bool",
-        "default": false,
+        "default": true,
         "advanced": true
     },
 

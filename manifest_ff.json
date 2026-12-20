@@ -1,8 +1,8 @@
 {
-	"name": "Beyond 20",
-	"version": "2.21.0",
+	"name": "Beyond 20 + Roll Effects (Unofficial Fork)",
+	"version": "2.21.0.1",
 	"manifest_version": 2,
-	"description": "Integrates the D&D Beyond Character Sheets with Roll20 and Foundry VTT.",
+	"description": "Unofficial Beyond 20 fork adding 5e roll effects, conditions, sheet previews, and VTT reminders for D&D Beyond/VTTs.",
 	"permissions": [
 		"activeTab",
 		"tabs",

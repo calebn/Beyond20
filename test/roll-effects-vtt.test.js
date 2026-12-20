@@ -912,14 +912,14 @@ test("generic-site/content-script.js renders roll-effects-reminder locally and n
 
     const toggle = enabled => handleMessage({ action: "settings", type: "general", settings: { "roll-effects-enabled": enabled } });
     handleMessage(reminder);
+    assert.ok(dom.body.querySelector(".b20-effects-toast"));
+    toggle(false);
+    assert.equal(dom.body.querySelector(".b20-effects-toast"), null);
+    handleMessage(reminder);
     assert.equal(dom.body.querySelector(".b20-effects-toast"), null);
     toggle(true);
     handleMessage(reminder);
     assert.ok(dom.body.querySelector(".b20-effects-toast"));
-    toggle(false);
-    assert.equal(dom.body.querySelector(".b20-effects-toast"), null);
-    toggle(true);
-    handleMessage(reminder);
     assert.equal(forwardedToDom.length, 0, "roll-effects-reminder must not leak to forwardMessageToDOM");
     const toast = dom.body.querySelector(".b20-effects-toast");
     assert.ok(toast);
